@@ -5,8 +5,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Wasmtime" Version="50.0.1" />
+    <Compile Remove="sdk/**/*.cs; samples/**/*.cs" />
+    <ProjectReference Include="sdk/Unkernel.Sdk/Unkernel.Sdk.csproj" />
   </ItemGroup>
 </Project>

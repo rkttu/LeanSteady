@@ -2,7 +2,36 @@
 
 [한국어](README.ko.md)
 
-This proof of concept boots unkernel `v0.3.0-261202-b033dc7`, the latest stable GitHub release verified on December 7, 2026. A .NET 10 console process embeds Wasmtime 50.0.1, runs an AArch64 BusyBox workload from the bundled initramfs, and returns the guest's poweroff status. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
+The `Unkernel.Sdk` library and `Unkernel.Host` CLI boot unkernel `v0.3.0-261202-b033dc7`, the latest stable GitHub release verified on December 7, 2026. They use .NET 10 and Wasmtime 50.0.1 to run Linux and AArch64 BusyBox from the release's bundled initramfs. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
+
+## Linux sessions from a .NET application
+
+Run `pwsh -NoProfile -File scripts/Prepare.ps1` and reference `sdk/Unkernel.Sdk/Unkernel.Sdk.csproj` from a .NET 10 project. To build a local NuGet package, run `dotnet pack sdk/Unkernel.Sdk -c Release`. The example compiles the kernel, boots Linux, writes a guest file and pipes it through a Linux command. [unkernel program and pipe API](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/2.programs.md)
+
+```csharp
+using Unkernel.Sdk;
+
+await using var kernel = await UnkernelKernel.CompileAsync(".artifacts", Console.Error.WriteLine);
+await using var linux = await kernel.BootAsync(console: Console.OpenStandardError());
+
+using var input = new MemoryStream("Hello from .NET\n"u8.ToArray());
+await linux.WriteFileAsync("/tmp/input.txt", input);
+
+using var file = new MemoryStream();
+await linux.ReadFileAsync("/tmp/input.txt", file);
+file.Position = 0;
+
+int exitCode = await linux.RunAsync("/bin/cat",
+    standardInput: file,
+    standardOutput: Console.OpenStandardOutput(),
+    standardError: Console.OpenStandardError());
+```
+
+`BootAsync` completes when the guest can execute commands. It supports a startup timeout and an optional Linux console stream for live boot output. `RunAsync` takes a program and argument list. It streams binary stdin, stdout and stderr concurrently over vsock and returns the Linux exit code. Pass a shell explicitly for shell syntax. The caller owns the streams. File operations use absolute guest paths and the session runs one command at a time. Each new boot starts with a fresh initramfs filesystem. [unkernel kwtty protocol](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/guest/src/kwtty.c)
+
+## Portable boot files and host-native compilation
+
+Distribute the prepared `unkernel-asyncify.wasm` and `boot/initrd` together. The same files and API work with Wasmtime's x64 or ARM64 native library for the host OS. The guest userspace remains AArch64. `CompileAsync` can run before the first boot, including in a separate warmup process. It stores native code in the artifact directory's Wasmtime cache when available. Each host target needs a compatible cache entry for its OS, CPU and Wasmtime configuration. Within one process, a compiled kernel supports one running session at a time and can boot again after disposal of that session. [Wasmtime precompilation](https://docs.wasmtime.dev/examples-pre-compiling-wasm.html), [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
 
 ## Reproducing verification from a fresh checkout
 
@@ -12,7 +41,7 @@ Install the .NET 10 SDK, PowerShell 7.2 or later, and Node.js 24 or later with n
 pwsh -NoProfile -File scripts/Verify.ps1
 ```
 
-`Verify.ps1` prepares the kernel, restores the locked NuGet package, and builds the host. It checks unattended boot and drives a BusyBox terminal with four mounts. It verifies guest and host read-only enforcement, parallel transfer contents, per-mount unmounting, and temporary initramfs cleanup. The script returns a nonzero exit code on failure and writes `boot.log` and `mounts.log` under `.artifacts/verification/` as it reaches those checks. On Windows it installs the locked `node-pty` package into that directory for the terminal test. Use `-OutputDirectory` to select a different directory for all generated files. [node-pty](https://github.com/microsoft/node-pty)
+`Verify.ps1` prepares the kernel, restores the locked NuGet dependencies and builds the CLI and SDK sample. It checks unattended boot, four BusyBox mounts and the SDK's guest file transfers, live command pipes, cancellation and repeat boots. The script returns a nonzero exit code on failure and writes `boot.log`, `mounts.log` and `sdk.log` under `.artifacts/verification/`. On Windows it installs the locked `node-pty` package there for the terminal test. Use `-OutputDirectory` to select a different directory for all generated files. With prepared artifacts, run the SDK sample by itself with `dotnet run -c Release --project samples/SdkDemo`. [node-pty](https://github.com/microsoft/node-pty)
 
 `Prepare.ps1` checks the SHA-256 of the official `unkernel-up.wasm`, extracts its bundled initramfs, and uses Binaryen 132.0.0 to produce `.artifacts/unkernel-asyncify.wasm` by default. If the PowerShell download fails, it retries with `curl` when available. For an unattended boot check by itself, use `scripts/Test.ps1` after preparation. [Binaryen 132](https://github.com/WebAssembly/binaryen/tree/version_132), [Wasmtime .NET embedding](https://github.com/bytecodealliance/wasmtime-dotnet/tree/v50.0.1)
 
@@ -53,6 +82,8 @@ The smoke test checks that Linux mounts `/proc`, BusyBox reports `Linux 7.3.4+` 
 The smoke test passed on Windows x64. The same host DLL also ran the workload and powered off with exit code 0 on Ubuntu x64 under WSL. Both terminals accepted guest commands, forwarded `Ctrl+C` to the guest and restored the host terminal mode after shutdown.
 
 The mounted-directory checks passed on Windows x64 and Ubuntu x64 under WSL. They covered files created from either side during the session and a 1.25 MiB file round trip.
+
+`Verify.ps1` passed on Windows x64 and Ubuntu x64 under WSL with the `Unkernel.Host.csproj` CLI and identical prepared Wasm and initramfs files. The SDK sample checked a binary guest file round trip of more than 1 MiB, live duplex pipes with separate stderr, exit code 7, command cancellation and a second boot from the compiled kernel. A NuGet consumer published for `win-x64`, `win-arm64`, `linux-x64` and `linux-arm64` with the matching native Wasmtime library. Runtime verification covered both x64 environments. [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
 
 On Windows x64 and WSL Ubuntu x64, read-only and writable mounts ran in the same session. The host rejected changes to a read-only export even when the guest opened a second mount with write access enabled. The WSL test also checked four concurrent mounts, nested paths, parallel transfers and isolated unmounting.
 

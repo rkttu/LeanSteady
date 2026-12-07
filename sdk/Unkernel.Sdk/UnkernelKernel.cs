@@ -1,0 +1,114 @@
+using Wasmtime;
+
+namespace Unkernel.Sdk;
+
+/// <summary>A Wasmtime-compiled kernel that can boot successive Linux sessions.</summary>
+public sealed class UnkernelKernel : IAsyncDisposable
+{
+    private readonly Engine _engine;
+    private readonly Module _module;
+    private readonly string _bootDirectory;
+    private readonly Action<string> _report;
+    private readonly object _gate = new();
+    private UnkernelSession? _active;
+    private Task? _disposal;
+
+    private UnkernelKernel(Engine engine, Module module, string bootDirectory, Action<string> report)
+    {
+        _engine = engine;
+        _module = module;
+        _bootDirectory = bootDirectory;
+        _report = report;
+    }
+
+    /// <summary>Compiles or loads the prepared kernel and populates the host's Wasmtime disk cache when available.</summary>
+    /// <remarks>Cancellation takes effect before or after the native compilation call.</remarks>
+    public static Task<UnkernelKernel> CompileAsync(string artifactDirectory, Action<string>? report = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(artifactDirectory);
+        string directory = Path.GetFullPath(artifactDirectory);
+        string kernelPath = KernelBoot.KernelPath(directory);
+        string bootDirectory = Path.Combine(directory, "boot");
+        if (!File.Exists(kernelPath) || !File.Exists(Path.Combine(bootDirectory, "initrd")))
+        {
+            throw new FileNotFoundException($"No prepared kernel and initramfs in '{directory}'. Run scripts/Prepare.ps1.");
+        }
+
+        report ??= _ => { };
+        return Task.Run(() =>
+        {
+            var engine = KernelBoot.CreateEngine(directory, [], report);
+            try
+            {
+                var module = KernelBoot.LoadKernel(engine, kernelPath, report);
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    module.Dispose();
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+                return new UnkernelKernel(engine, module, bootDirectory, report);
+            }
+            catch
+            {
+                engine.Dispose();
+                throw;
+            }
+        }, cancellationToken);
+    }
+
+    /// <summary>Starts Linux and waits until it can run commands. A compiled kernel supports one active session.</summary>
+    /// <param name="console">Receives Linux console bytes on the guest thread. The caller owns the stream.</param>
+    /// <param name="startupTimeout">Time allowed for boot and the readiness check. Defaults to 30 seconds.</param>
+    /// <param name="cancellationToken">Cancels startup. After startup the returned session owns its lifetime.</param>
+    public async Task<UnkernelSession> BootAsync(Stream? console = null, TimeSpan? startupTimeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (console is { CanWrite: false }) throw new ArgumentException("The stream must be writable.", nameof(console));
+        cancellationToken.ThrowIfCancellationRequested();
+        using var timeout = new CancellationTokenSource(startupTimeout ?? TimeSpan.FromSeconds(30));
+        using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        UnkernelSession session;
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposal is not null, this);
+            if (_active is { Completion.IsCompleted: false })
+            {
+                throw new InvalidOperationException("This kernel already has an active Linux session.");
+            }
+            _active = session = new UnkernelSession(_engine, _module, _bootDirectory, console, _report);
+        }
+
+        try
+        {
+            await session.WaitUntilReadyAsync(startup.Token).ConfigureAwait(false);
+            return session;
+        }
+        catch (OperationCanceledException ex) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            await session.DisposeAsync().ConfigureAwait(false);
+            throw new TimeoutException("Linux did not start its command service before the startup timeout.", ex);
+        }
+        catch
+        {
+            await session.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>Stops the active session and releases the compiled kernel.</summary>
+    public ValueTask DisposeAsync()
+    {
+        lock (_gate)
+        {
+            return new ValueTask(_disposal ??= DisposeCoreAsync(_active));
+        }
+    }
+
+    private async Task DisposeCoreAsync(UnkernelSession? session)
+    {
+        if (session is not null) await session.DisposeAsync().ConfigureAwait(false);
+        _module.Dispose();
+        _engine.Dispose();
+    }
+}

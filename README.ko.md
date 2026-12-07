@@ -1,8 +1,37 @@
-# .NET Wasmtime 기반 unkernel 호스팅 PoC
+# .NET Wasmtime 기반 unkernel SDK와 CLI
 
 [English](README.md)
 
-2026년 12월 7일 GitHub에서 확인한 최신 안정 릴리스 `v0.3.0-261202-b033dc7`을 사용합니다. .NET 10 콘솔 프로세스가 Wasmtime 50.0.1을 내장해 unkernel을 부팅하고 번들 initramfs의 AArch64 BusyBox에서 명령을 실행합니다. 게스트가 전원을 내리면 호스트가 게스트 종료 코드를 반환합니다. [unkernel 릴리스](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet 패키지](https://www.nuget.org/packages/Wasmtime/50.0.1)
+2026년 12월 7일 GitHub에서 확인한 최신 안정 릴리스 `v0.3.0-261202-b033dc7`을 사용합니다. `Unkernel.Sdk`와 `Unkernel.Host` CLI는 .NET 10과 Wasmtime 50.0.1을 사용해 Linux를 부팅하고 번들 initramfs의 AArch64 BusyBox에서 명령을 실행합니다. [unkernel 릴리스](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet 패키지](https://www.nuget.org/packages/Wasmtime/50.0.1)
+
+## .NET 애플리케이션에서 Linux 세션 사용
+
+`pwsh -NoProfile -File scripts/Prepare.ps1`로 산출물을 준비한 뒤 .NET 10 프로젝트에서 `sdk/Unkernel.Sdk/Unkernel.Sdk.csproj`를 참조합니다. `dotnet pack sdk/Unkernel.Sdk -c Release`로 로컬 NuGet 패키지를 만들 수 있습니다. 다음 예제는 커널을 컴파일하고 Linux를 부팅한 뒤 게스트 파일을 만들어 명령의 표준 입력으로 보냅니다. [unkernel 프로그램과 파이프 API](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/2.programs.md)
+
+```csharp
+using Unkernel.Sdk;
+
+await using var kernel = await UnkernelKernel.CompileAsync(".artifacts", Console.Error.WriteLine);
+await using var linux = await kernel.BootAsync(console: Console.OpenStandardError());
+
+using var input = new MemoryStream("Hello from .NET\n"u8.ToArray());
+await linux.WriteFileAsync("/tmp/input.txt", input);
+
+using var file = new MemoryStream();
+await linux.ReadFileAsync("/tmp/input.txt", file);
+file.Position = 0;
+
+int exitCode = await linux.RunAsync("/bin/cat",
+    standardInput: file,
+    standardOutput: Console.OpenStandardOutput(),
+    standardError: Console.OpenStandardError());
+```
+
+`BootAsync`는 게스트가 명령을 실행할 수 있을 때 완료합니다. 시작 제한 시간과 실시간 부팅 로그를 받을 콘솔 스트림을 지정할 수 있습니다. `RunAsync`는 프로그램과 인수 목록을 받아 표준 입력, 표준 출력, 표준 오류를 각각 바이너리 스트림으로 전달하고 Linux 종료 코드를 반환합니다. 셸 문법을 사용하려면 실행할 프로그램으로 셸을 지정합니다. 호출자가 스트림을 관리합니다. 파일 API는 게스트의 절대 경로를 사용하며 세션은 한 번에 명령 하나를 실행합니다. 부팅할 때마다 initramfs에서 새 파일 시스템을 구성합니다. [unkernel kwtty 프로토콜](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/guest/src/kwtty.c)
+
+## 호스트 아키텍처별 커널 사전 컴파일
+
+준비한 `unkernel-asyncify.wasm`과 `boot/initrd`를 함께 배포할 수 있습니다. x64와 ARM64 호스트에서 같은 파일과 API를 사용하고 Wasmtime은 호스트 운영체제와 아키텍처에 맞는 네이티브 라이브러리를 로드합니다. 게스트 사용자 공간은 AArch64를 사용합니다. `CompileAsync`는 첫 부팅 전에 호출할 수 있으며 별도 프로세스에서 디스크 캐시를 채우는 데도 사용할 수 있습니다. 캐시의 네이티브 코드는 호스트 운영체제, CPU, Wasmtime 설정이 호환되는 환경에서 재사용합니다. 한 프로세스에서는 컴파일한 커널로 세션 하나를 실행하고 해당 세션을 정리한 뒤 다시 부팅할 수 있습니다. [Wasmtime 사전 컴파일](https://docs.wasmtime.dev/examples-pre-compiling-wasm.html), [Wasmtime NuGet 패키지](https://www.nuget.org/packages/Wasmtime/50.0.1)
 
 ## 새 작업 폴더에서 검증 재현
 
@@ -12,7 +41,7 @@
 pwsh -NoProfile -File scripts/Verify.ps1
 ```
 
-`Verify.ps1`은 커널을 준비하고 잠금 파일에 명시한 NuGet 패키지를 복원한 뒤 호스트를 빌드합니다. 자동 부팅과 BusyBox 셸의 마운트 네 개를 검증합니다. 게스트와 호스트의 읽기 전용 처리, 병렬 전송 결과, 개별 마운트 해제, 임시 initramfs 정리를 확인합니다. 검증에 실패하면 0이 아닌 종료 코드를 반환합니다. 각 검증 단계의 로그는 `.artifacts/verification/` 아래 `boot.log`와 `mounts.log`에 기록합니다. Windows에서는 터미널 검증에 쓸 `node-pty`를 npm 잠금 파일에 따라 이 디렉터리에 설치합니다. `-OutputDirectory`로 전체 산출물 경로를 지정할 수 있습니다. [node-pty](https://github.com/microsoft/node-pty)
+`Verify.ps1`은 커널을 준비하고 잠금 파일에 명시한 NuGet 패키지를 복원한 뒤 CLI와 SDK 예제를 빌드합니다. 자동 부팅과 BusyBox 셸의 마운트 네 개를 검증합니다. 이어서 SDK의 게스트 파일 전송, 명령 파이프, 취소와 재부팅을 확인합니다. 검증에 실패하면 0이 아닌 종료 코드를 반환합니다. `.artifacts/verification/` 아래 `boot.log`, `mounts.log`, `sdk.log`에 검증 로그를 기록합니다. Windows에서는 터미널 검증에 쓸 `node-pty`를 npm 잠금 파일에 따라 이 디렉터리에 설치합니다. `-OutputDirectory`로 전체 산출물 경로를 지정할 수 있습니다. 산출물을 준비한 상태에서 `dotnet run -c Release --project samples/SdkDemo`로 SDK 예제만 실행할 수 있습니다. [node-pty](https://github.com/microsoft/node-pty)
 
 `Prepare.ps1`은 공식 `unkernel-up.wasm`의 SHA-256을 검증하고 번들 initramfs를 추출합니다. 이어서 Binaryen 132.0.0으로 기본 경로 `.artifacts/unkernel-asyncify.wasm`을 생성합니다. PowerShell로 다운로드하지 못하면 사용할 수 있는 `curl`로 다시 요청합니다. 자동 부팅만 확인하려면 준비 후 `scripts/Test.ps1`을 실행합니다. [Binaryen 132](https://github.com/WebAssembly/binaryen/tree/version_132), [Wasmtime .NET 호스트](https://github.com/bytecodealliance/wasmtime-dotnet/tree/v50.0.1)
 
@@ -53,6 +82,8 @@ upstream JavaScript 호스트는 JSPI로 Wasm 호출 스택을 중단하고 재�
 Windows x64에서 스모크 테스트를 통과했습니다. 같은 호스트 DLL을 WSL의 Ubuntu x64에서도 실행해 게스트 명령 수행과 종료 코드 0을 확인했습니다. 두 터미널에서 명령 입력과 게스트의 `Ctrl+C` 처리, 종료 후 호스트 터미널 설정 복원도 확인했습니다.
 
 Windows x64와 WSL Ubuntu x64에서 공유 디렉터리를 검증했습니다. 게스트가 실행 중일 때 양쪽에서 각각 만든 파일을 반대편에서 읽었고, 게스트에서 1.25 MiB 파일을 쓰고 다시 읽어 내용을 비교했습니다.
+
+Windows x64와 WSL Ubuntu x64에서 `Unkernel.Host.csproj`와 동일한 Wasm 및 initramfs를 사용해 `Verify.ps1` 검증을 통과했습니다. SDK 예제에서는 1 MiB가 넘는 바이너리 파일의 읽기와 쓰기, 실시간 양방향 명령 파이프, 표준 오류 분리, 종료 코드 7, 명령 취소와 재부팅을 확인했습니다. NuGet 패키지를 참조한 앱을 `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64` 대상으로 게시하고 각 대상에 맞는 Wasmtime 네이티브 라이브러리를 확인했습니다. 부팅과 명령 실행은 두 x64 환경에서 검증했습니다. [Wasmtime NuGet 패키지](https://www.nuget.org/packages/Wasmtime/50.0.1)
 
 두 환경에서 읽기 전용과 쓰기 가능한 마운트를 한 세션에서 실행했습니다. 게스트가 읽기 전용 공유를 쓰기 가능한 모드로 다시 열어도 호스트 파일 서버가 변경을 거부했습니다. WSL에서는 마운트 네 개를 연결해 중첩 경로와 병렬 파일 전송을 확인하고, 일부 마운트를 해제한 뒤 나머지 마운트에서 파일을 읽고 썼습니다.
 

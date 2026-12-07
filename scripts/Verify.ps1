@@ -9,6 +9,7 @@ $output = New-Item -ItemType Directory -Path $OutputDirectory -Force
 $verification = New-Item -ItemType Directory -Path (Join-Path $output.FullName 'verification') -Force
 $build = Join-Path $verification.FullName 'build'
 $project = Join-Path $PSScriptRoot '../Unkernel.Host.csproj'
+$sdkDemo = Join-Path $PSScriptRoot '../samples/SdkDemo/SdkDemo.csproj'
 $ptyTools = Join-Path $verification.FullName 'pty'
 $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
 
@@ -37,4 +38,11 @@ if ($IsWindows) {
 }
 
 Invoke-Tool 'node' @((Join-Path $PSScriptRoot 'verification/mounts.mjs'), $dotnet, $assembly, $output.FullName, $verification.FullName)
+
+Invoke-Tool $dotnet @('restore', $sdkDemo, '--artifacts-path', $build, '--locked-mode')
+Invoke-Tool $dotnet @('build', $sdkDemo, '--artifacts-path', $build, '-c', 'Release', '--no-restore')
+$demoAssembly = Join-Path $build 'bin/SdkDemo/release/SdkDemo.dll'
+Invoke-Tool $dotnet @($demoAssembly, $output.FullName) 2>&1 |
+    Tee-Object -FilePath (Join-Path $verification.FullName 'sdk.log')
+
 Write-Output "Verification passed. Logs are in $($verification.FullName)."

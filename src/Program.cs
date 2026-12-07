@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using System.Diagnostics;
+using Unkernel.Sdk;
 using Wasmtime;
 
 const string GuestScript = "set -e; /bin/mount -t proc proc /proc; test -r /proc/version; " +
@@ -46,7 +46,7 @@ if (interactive && Console.IsInputRedirected)
 }
 
 string artifactDir = Path.GetFullPath(paths.Length == 1 ? paths[0] : ".artifacts");
-string kernelPath = Path.Combine(artifactDir, "unkernel-asyncify.wasm");
+string kernelPath = KernelBoot.KernelPath(artifactDir);
 string bootDir = Path.Combine(artifactDir, "boot");
 if (!File.Exists(kernelPath) || !File.Exists(Path.Combine(bootDir, "initrd")))
 {
@@ -71,52 +71,18 @@ try
     string guestScript = interactive ? ShellSetup + string.Concat(mountCommands) + ShellScript : GuestScript;
     using var mountBoot = exports.Count == 0 ? null : MountBoot.Create(bootDir, guestScript);
     string bootArgs = mountBoot is null ? $"console=hvc0 rdinit=/bin/sh -- -c \"{guestScript}\"" : MountBoot.BootArgs;
-    using var config = new Config()
-        .WithMultiMemory(true)
-        .WithTailCalls(true)
-        .WithEpochInterruption(true);
-    KernelCache.Configure(config, artifactDir, mountOptions, WriteBootStatus);
-    using var engine = new Engine(config);
-    var loadTime = Stopwatch.StartNew();
-    using var module = LoadKernel(engine, kernelPath);
-    WriteBootStatus(FormattableString.Invariant($"Kernel loaded in {loadTime.Elapsed.TotalSeconds:F3} s."));
-    WriteBootStatus("Initializing guest memory and devices.");
-    using var linker = new Linker(engine);
-    using var store = new Store(engine);
-    var wasi = new WasiConfiguration()
-        .WithArgs("vmlinux", bootArgs)
-        .WithInheritedStandardOutput()
-        .WithInheritedStandardError()
-        .WithPreopenedDirectory(mountBoot?.DirectoryPath ?? bootDir, "/", mutable: false);
-    if (interactive)
-    {
-        wasi.WithInheritedStandardInput();
-    }
-
-    store.SetWasiConfiguration(wasi);
-    linker.DefineWasi();
-    const int GuestMemoryPages = 2048; // 128 MiB, separate from Asyncify memory.
-    var guestMemory = new Memory(store, GuestMemoryPages, GuestMemoryPages);
-    using var mount = exports.Count == 0 ? null : new MountVsock(guestMemory, exports);
-    linker.Define("env", "memory", guestMemory);
-    DefineKernelImports(linker, module, scheduler, guestMemory, mount);
-
-    store.SetEpochDeadline(1);
+    using var engine = KernelBoot.CreateEngine(artifactDir, mountOptions, WriteBootStatus);
+    using var module = KernelBoot.LoadKernel(engine, kernelPath, WriteBootStatus);
     using var timeout = interactive ? new CancellationTokenSource() : new CancellationTokenSource(TimeSpan.FromSeconds(30));
-    using var interrupt = timeout.Token.Register(engine.IncrementEpoch);
-    try
-    {
-        var instance = linker.Instantiate(store, module);
-        mount?.Bind(instance);
-        WriteBootStatus("Starting Linux.");
-        using var terminal = interactive ? HostTerminal.Open() : null;
-        scheduler.Run(instance);
-    }
-    catch (TrapException ex) when (ex.Type == TrapCode.Interrupt && timeout.IsCancellationRequested)
-    {
-        Console.Error.WriteLine("The guest timed out.");
-        return 124;
-    }
+    KernelBoot.Run(engine, module, mountBoot?.DirectoryPath ?? bootDir, bootArgs, scheduler,
+        exports, interactive, console: null, control: null, WriteBootStatus, timeout.Token,
+        interactive ? HostTerminal.Open : null);
+    return 1;
+}
+catch (OperationCanceledException)
+{
+    Console.Error.WriteLine("The guest timed out.");
+    return 124;
 }
 catch (WasmtimeException ex) when (ex.ExitCode is int code)
 {
@@ -129,84 +95,8 @@ catch (Exception ex) when (ex is WasmtimeException or IOException or InvalidOper
     return 1;
 }
 
-return 1;
-
-static Module LoadKernel(Engine engine, string path)
-{
-    WriteBootStatus("Loading the WebAssembly kernel with Wasmtime.");
-    var elapsed = Stopwatch.StartNew();
-    var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
-    var progress = ReportKernelLoadAsync(timer, elapsed);
-    try
-    {
-        return Module.FromFile(engine, path);
-    }
-    finally
-    {
-        timer.Dispose();
-        progress.GetAwaiter().GetResult();
-    }
-}
-
-static async Task ReportKernelLoadAsync(PeriodicTimer timer, Stopwatch elapsed)
-{
-    while (await timer.WaitForNextTickAsync())
-    {
-        WriteBootStatus(FormattableString.Invariant($"Kernel loading in progress ({elapsed.Elapsed.TotalSeconds:F0} s elapsed)."));
-    }
-}
-
 static void WriteBootStatus(string message)
 {
     Console.Error.WriteLine($"[host] {message}");
     Console.Error.Flush();
-}
-
-static void DefineKernelImports(Linker linker, Module module, KernelScheduler scheduler, Memory guestMemory, MountVsock? mount)
-{
-    const string ns = "unkernel";
-    const int NoDevice = -19;
-    linker.DefineFunction<long, long, int, int, long>(ns, "wasm_switch_to", scheduler.Switch);
-    linker.DefineFunction(ns, "wasm_snapshot_point", (int _, long _, long _, long _) => -16);
-    linker.DefineFunction(ns, "wasm_dump_stacktrace", (long buffer, long capacity) =>
-    {
-        if (capacity > 0)
-        {
-            guestMemory.WriteByte(buffer, 0);
-        }
-    });
-    linker.DefineFunction(ns, "wasm_driver_console_size", () => 0);
-    linker.DefineFunction(ns, "wasm_driver_virtio_init", (int _) => 0);
-    linker.DefineFunction(ns, "wasm_driver_block_info", (int _, long _) => NoDevice);
-    linker.DefineFunction(ns, "wasm_driver_block_reap", () => 0L);
-    linker.DefineFunction(ns, "kw_host_jit_caps", () => 0);
-    mount?.Define(linker, ns);
-
-    foreach (FunctionImport import in module.Imports.OfType<FunctionImport>())
-    {
-        if (import.ModuleName != ns || (mount is not null && import.Name.StartsWith(MountVsock.ImportPrefix, StringComparison.Ordinal)) || import.Name is
-            "wasm_switch_to" or "wasm_snapshot_point" or "wasm_dump_stacktrace" or
-            "wasm_driver_console_size" or "wasm_driver_virtio_init" or "wasm_driver_block_info" or
-            "wasm_driver_block_reap" or "kw_host_jit_caps")
-        {
-            continue;
-        }
-
-        linker.DefineFunction(ns, import.Name, (_, _, results) =>
-        {
-            if (import.Name.StartsWith("wasm_driver_", StringComparison.Ordinal) &&
-                import.Name.EndsWith("_init", StringComparison.Ordinal) && results.Length == 1)
-            {
-                results[0] = import.Results[0] switch
-                {
-                    ValueKind.Int32 => (ValueBox)NoDevice,
-                    ValueKind.Int64 => (ValueBox)(long)NoDevice,
-                    _ => throw new InvalidOperationException($"Unexpected device probe signature for {import.Name}.")
-                };
-                return;
-            }
-
-            throw new InvalidOperationException($"Kernel invoked an unsupported import {ns}.{import.Name}.");
-        }, import.Parameters, import.Results);
-    }
 }

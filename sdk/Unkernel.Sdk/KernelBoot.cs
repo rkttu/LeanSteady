@@ -1,0 +1,155 @@
+using System.Diagnostics;
+using Wasmtime;
+
+namespace Unkernel.Sdk;
+
+internal static class KernelBoot
+{
+    public static string KernelPath(string artifactDirectory) =>
+        Path.Combine(artifactDirectory, "unkernel-asyncify.wasm");
+
+    public static Engine CreateEngine(string artifactDirectory, IEnumerable<MountOption> mounts, Action<string> report)
+    {
+        using var config = new Config()
+            .WithMultiMemory(true)
+            .WithTailCalls(true)
+            .WithEpochInterruption(true);
+        KernelCache.Configure(config, artifactDirectory, mounts, report);
+        return new Engine(config);
+    }
+
+    public static Module LoadKernel(Engine engine, string path, Action<string> report)
+    {
+        report("Loading the WebAssembly kernel with Wasmtime.");
+        var elapsed = Stopwatch.StartNew();
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+        var progress = ReportKernelLoadAsync(timer, elapsed, report);
+        Module? module = null;
+        try
+        {
+            try
+            {
+                module = Module.FromFile(engine, path);
+            }
+            finally
+            {
+                timer.Dispose();
+                progress.GetAwaiter().GetResult();
+            }
+            report(FormattableString.Invariant($"Kernel loaded in {elapsed.Elapsed.TotalSeconds:F3} s."));
+            return module;
+        }
+        catch
+        {
+            module?.Dispose();
+            throw;
+        }
+    }
+
+    private static async Task ReportKernelLoadAsync(PeriodicTimer timer, Stopwatch elapsed, Action<string> report)
+    {
+        while (await timer.WaitForNextTickAsync().ConfigureAwait(false))
+        {
+            report(FormattableString.Invariant($"Kernel loading in progress ({elapsed.Elapsed.TotalSeconds:F0} s elapsed)."));
+        }
+    }
+
+    public static void Run(Engine engine, Module module, string bootDirectory, string bootArguments,
+        KernelScheduler scheduler, IReadOnlyDictionary<string, DirectoryExport> exports, bool inheritInput,
+        Stream? console, GuestControl? control, Action<string> report, CancellationToken cancellationToken,
+        Func<IDisposable>? openTerminal = null)
+    {
+        report("Initializing guest memory and devices.");
+        using var linker = new Linker(engine);
+        using var store = new Store(engine);
+        var wasi = new WasiConfiguration()
+            .WithArgs("vmlinux", bootArguments)
+            .WithPreopenedDirectory(bootDirectory, "/", mutable: false);
+        if (control is null)
+        {
+            wasi.WithInheritedStandardOutput().WithInheritedStandardError();
+            if (inheritInput)
+            {
+                wasi.WithInheritedStandardInput();
+            }
+        }
+        else if (console is not null)
+        {
+            wasi.WithStandardOutputCallback(console.Write).WithStandardErrorCallback(console.Write);
+        }
+
+        store.SetWasiConfiguration(wasi);
+        linker.DefineWasi();
+        const int GuestMemoryPages = 2048; // 128 MiB, separate from Asyncify memory.
+        var guestMemory = new Memory(store, GuestMemoryPages, GuestMemoryPages);
+        using var vsock = exports.Count > 0 || control is not null ? new GuestVsock(guestMemory, exports, control) : null;
+        if (control is not null)
+        {
+            control.Define(linker, guestMemory, vsock!);
+        }
+        linker.Define("env", "memory", guestMemory);
+        DefineKernelImports(linker, module, scheduler, guestMemory, vsock);
+
+        store.SetEpochDeadline(1);
+        using var interrupt = cancellationToken.Register(engine.IncrementEpoch);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var instance = linker.Instantiate(store, module);
+            vsock?.Bind(instance);
+            report("Starting Linux.");
+            using var terminal = openTerminal?.Invoke();
+            scheduler.Run(instance);
+        }
+        catch (TrapException ex) when (ex.Type == TrapCode.Interrupt && cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException("The Linux guest was stopped.", ex, cancellationToken);
+        }
+    }
+
+    private static void DefineKernelImports(Linker linker, Module module, KernelScheduler scheduler, Memory guestMemory, GuestVsock? mount)
+    {
+        const string ns = "unkernel";
+        const int NoDevice = -19;
+        linker.DefineFunction<long, long, int, int, long>(ns, "wasm_switch_to", scheduler.Switch);
+        linker.DefineFunction(ns, "wasm_snapshot_point", (int _, long _, long _, long _) => -16);
+        linker.DefineFunction(ns, "wasm_dump_stacktrace", (long buffer, long capacity) =>
+        {
+            if (capacity > 0)
+            {
+                guestMemory.WriteByte(buffer, 0);
+            }
+        });
+        linker.DefineFunction(ns, "wasm_driver_console_size", () => 0);
+        linker.DefineFunction(ns, "wasm_driver_virtio_init", (int _) => 0);
+        linker.DefineFunction(ns, "wasm_driver_block_info", (int _, long _) => NoDevice);
+        linker.DefineFunction(ns, "wasm_driver_block_reap", () => 0L);
+        linker.DefineFunction(ns, "kw_host_jit_caps", () => 0);
+        mount?.Define(linker, ns);
+        foreach (FunctionImport import in module.Imports.OfType<FunctionImport>())
+        {
+            if (import.ModuleName != ns || (mount is not null && import.Name.StartsWith(GuestVsock.ImportPrefix, StringComparison.Ordinal)) || import.Name is
+                "wasm_switch_to" or "wasm_snapshot_point" or "wasm_dump_stacktrace" or
+                "wasm_driver_console_size" or "wasm_driver_virtio_init" or "wasm_driver_block_info" or
+                "wasm_driver_block_reap" or "kw_host_jit_caps")
+            {
+                continue;
+            }
+            linker.DefineFunction(ns, import.Name, (_, _, results) =>
+            {
+                if (import.Name.StartsWith("wasm_driver_", StringComparison.Ordinal) &&
+                    import.Name.EndsWith("_init", StringComparison.Ordinal) && results.Length == 1)
+                {
+                    results[0] = import.Results[0] switch
+                    {
+                        ValueKind.Int32 => (ValueBox)NoDevice,
+                        ValueKind.Int64 => (ValueBox)(long)NoDevice,
+                        _ => throw new InvalidOperationException($"Unexpected device probe signature for {import.Name}.")
+                    };
+                    return;
+                }
+                throw new InvalidOperationException($"Kernel invoked an unsupported import {ns}.{import.Name}.");
+            }, import.Parameters, import.Results);
+        }
+    }
+}

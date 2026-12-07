@@ -1,7 +1,8 @@
 #Requires -Version 7.2
 [CmdletBinding()]
 param(
-    [string] $OutputDirectory = (Join-Path $PSScriptRoot '../.artifacts')
+    [string] $OutputDirectory = (Join-Path $PSScriptRoot '../.artifacts'),
+    [switch] $SkipPrepare
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,7 +23,9 @@ function Invoke-Tool {
     }
 }
 
-& (Join-Path $PSScriptRoot 'Prepare.ps1') -OutputDirectory $output.FullName
+if (-not $SkipPrepare) {
+    & (Join-Path $PSScriptRoot 'Prepare.ps1') -OutputDirectory $output.FullName
+}
 
 Invoke-Tool $dotnet @('restore', $project, '--artifacts-path', $build, '--locked-mode')
 Invoke-Tool $dotnet @('build', $project, '--artifacts-path', $build, '-c', 'Release', '--no-restore')

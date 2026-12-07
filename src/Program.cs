@@ -8,12 +8,36 @@ const string GuestScript = "set -e; /bin/mount -t proc proc /proc; test -r /proc
 const string ShellSetup = "set -e; /bin/mount -t proc proc /proc; /bin/mount -t devtmpfs devtmpfs /dev; " +
     "export TERM=xterm; test -c /dev/hvc0; ";
 const string ShellScript = "/bin/setsid -c /bin/sh -i </dev/hvc0 >/dev/hvc0 2>&1 || :; exec /bin/poweroff -f";
-const string Usage = "Usage: dotnet run -c Release -- [--interactive [--mount host-directory [--at guest-directory] [--read-only]]...] [artifact-directory]";
+const string Usage = """
+    Usage: dotnet run -c Release -- [--interactive [--mount host-directory [--at guest-directory] [--read-only]]...] [artifact-directory]
+           dotnet run -c Release -- --prepare artifact-directory [bundle.zip]
+    """;
 
 if (args is ["--help"])
 {
     Console.WriteLine(Usage);
     return 0;
+}
+
+if (args.Length > 0 && args[0] == "--prepare")
+{
+    if (args.Length is < 2 or > 3)
+    {
+        Console.Error.WriteLine(Usage);
+        return 2;
+    }
+
+    try
+    {
+        await UnkernelBundle.BuildAsync(args[1], args.Length == 3 ? args[2] : null, Console.WriteLine);
+        return 0;
+    }
+    catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or OperationCanceledException or
+        InvalidOperationException or Win32Exception or UnauthorizedAccessException or ArgumentException)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return 1;
+    }
 }
 
 bool interactive = args.Length > 0 && args[0] == "--interactive";

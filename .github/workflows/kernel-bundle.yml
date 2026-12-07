@@ -1,0 +1,109 @@
+name: Kernel bundle
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-bundle-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d # v5.0.0
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24'
+      - name: Prepare release ZIP and checksum
+        shell: pwsh
+        run: ./scripts/Prepare.ps1 -OutputDirectory .artifacts/kernel-build -BundlePath release/unkernel-kernel.zip
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: unkernel-kernel
+          path: |
+            release/unkernel-kernel.zip
+            release/unkernel-kernel.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+
+  verify:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d # v5.0.0
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: unkernel-kernel
+          path: release
+      - name: Verify and unpack the release ZIP
+        shell: pwsh
+        run: |
+          $file = 'release/unkernel-kernel.zip'
+          $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = (Get-Content -LiteralPath "$file.sha256" -Raw).Trim()
+          if ($expected -cne "$actual  unkernel-kernel.zip") {
+              throw 'Release bundle checksum mismatch.'
+          }
+          Expand-Archive -LiteralPath $file -DestinationPath .artifacts/verified-bundle
+      - name: Verify the CLI and SDK against the release files
+        shell: pwsh
+        run: ./scripts/Verify.ps1 -SkipPrepare -OutputDirectory .artifacts/verified-bundle
+
+  attach-release-assets:
+    needs: verify
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: unkernel-kernel
+          path: release
+      - name: Attach the verified files to the tag's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          files=(release/unkernel-kernel.zip release/unkernel-kernel.zip.sha256)
+          if ! release=$(gh release view "$GITHUB_REF_NAME" --json assets); then
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --draft --verify-tag --generate-notes
+            exit
+          fi
+
+          for file in "${files[@]}"; do
+            name=$(basename "$file")
+            if jq -e --arg name "$name" '.assets | any(.name == $name)' <<< "$release" > /dev/null; then
+              gh release download "$GITHUB_REF_NAME" --pattern "$name" --output "$RUNNER_TEMP/$name"
+              cmp "$file" "$RUNNER_TEMP/$name"
+            else
+              gh release upload "$GITHUB_REF_NAME" "$file"
+            fi
+          done

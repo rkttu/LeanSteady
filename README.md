@@ -33,6 +33,26 @@ int exitCode = await linux.RunAsync("/bin/cat",
 
 Distribute the prepared `unkernel-asyncify.wasm` and `boot/initrd` together. The same files and API work with Wasmtime's x64 or ARM64 native library for the host OS. The guest userspace remains AArch64. `CompileAsync` can run before the first boot, including in a separate warmup process. It stores native code in the artifact directory's Wasmtime cache when available. Each host target needs a compatible cache entry for its OS, CPU and Wasmtime configuration. Within one process, a compiled kernel supports one running session at a time and can boot again after disposal of that session. [Wasmtime precompilation](https://docs.wasmtime.dev/examples-pre-compiling-wasm.html), [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
 
+## Verified kernel bundles in GitHub Releases
+
+The `Kernel bundle` workflow runs on `v*` tags and supports manual runs from the Actions tab. It builds `unkernel-kernel.zip` once. Windows x64 and Linux x64 each download that ZIP, check its SHA-256 and run the CLI and SDK verification against the extracted files. After both jobs pass, a tag run attaches the ZIP and checksum to the tag's release. It creates a draft if the release does not exist. Manual branch runs leave the bundle in the workflow artifacts for inspection. Review the kernel and initramfs license notices and source availability before publishing a draft. The ZIP includes the upstream notices and source revision. [Workflow](.github/workflows/kernel-bundle.yml), [GitHub release management](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository), [Upstream notices](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/THIRD-PARTY.md)
+
+Local verification checked the SHA-256 of the same ZIP and ran `Verify.ps1 -SkipPrepare` against its files on Windows x64 and WSL Ubuntu x64. A separate .NET app restored the local NuGet package and generated a ZIP and checksum through `UnkernelBundle.BuildAsync`. The workflow passed `actionlint`. Tests with a mocked GitHub CLI covered draft creation, matching assets on a rerun, resuming a partial upload and preserving existing assets when their contents differ. The GitHub-hosted workflow and release attachment remain unverified because the local repository has no GitHub remote. [Verification script](scripts/Verify.ps1)
+
+## Manual bundle builds through the SDK
+
+With Node.js 24 or later on PATH, a .NET application can use the workflow's build API to prepare the boot files and optionally create a release ZIP and checksum. The following call writes the prepared files to `.artifacts` and the distribution files to `.artifacts/release/`. [Binaryen 132](https://github.com/WebAssembly/binaryen/tree/version_132)
+
+```csharp
+using Unkernel.Sdk;
+
+await UnkernelBundle.BuildAsync(".artifacts",
+    archivePath: ".artifacts/release/unkernel-kernel.zip",
+    report: Console.WriteLine);
+```
+
+From PowerShell, `pwsh -NoProfile -File scripts/Prepare.ps1 -BundlePath .artifacts/release/unkernel-kernel.zip` invokes the same API. Omitting `-BundlePath` prepares the boot files in the output directory. After extracting an existing bundle, run `pwsh -NoProfile -File scripts/Verify.ps1 -SkipPrepare -OutputDirectory <extracted-directory>` to verify those files. [Preparation script](scripts/Prepare.ps1), [Verification script](scripts/Verify.ps1)
+
 ## Reproducing verification from a fresh checkout
 
 Install the .NET 10 SDK, PowerShell 7.2 or later, and Node.js 24 or later with npm. Linux and WSL also use `script` from util-linux and `stty` from GNU Coreutils. From the repository root, run the verification script. [unkernel SDK requirements](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/0.index.md), [util-linux `script`](https://man7.org/linux/man-pages/man1/script.1.html)
@@ -43,7 +63,7 @@ pwsh -NoProfile -File scripts/Verify.ps1
 
 `Verify.ps1` prepares the kernel, restores the locked NuGet dependencies and builds the CLI and SDK sample. It checks unattended boot, four BusyBox mounts and the SDK's guest file transfers, live command pipes, cancellation and repeat boots. The script returns a nonzero exit code on failure and writes `boot.log`, `mounts.log` and `sdk.log` under `.artifacts/verification/`. On Windows it installs the locked `node-pty` package there for the terminal test. Use `-OutputDirectory` to select a different directory for all generated files. With prepared artifacts, run the SDK sample by itself with `dotnet run -c Release --project samples/SdkDemo`. [node-pty](https://github.com/microsoft/node-pty)
 
-`Prepare.ps1` checks the SHA-256 of the official `unkernel-up.wasm`, extracts its bundled initramfs, and uses Binaryen 132.0.0 to produce `.artifacts/unkernel-asyncify.wasm` by default. If the PowerShell download fails, it retries with `curl` when available. For an unattended boot check by itself, use `scripts/Test.ps1` after preparation. [Binaryen 132](https://github.com/WebAssembly/binaryen/tree/version_132), [Wasmtime .NET embedding](https://github.com/bytecodealliance/wasmtime-dotnet/tree/v50.0.1)
+`Prepare.ps1` calls the SDK to check the official `unkernel-up.wasm` SHA-256 and the Binaryen 132.0.0 package SHA-512. The SDK extracts the initramfs and instruments the kernel to produce `.artifacts/unkernel-asyncify.wasm` by default. For an unattended boot check by itself, use `scripts/Test.ps1` after preparation. [Binaryen 132](https://github.com/WebAssembly/binaryen/tree/version_132), [Wasmtime .NET embedding](https://github.com/bytecodealliance/wasmtime-dotnet/tree/v50.0.1)
 
 ## Interactive BusyBox shell
 

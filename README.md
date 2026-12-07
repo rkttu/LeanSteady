@@ -1,0 +1,55 @@
+# Hosting unkernel in .NET with Wasmtime
+
+[한국어](README.ko.md)
+
+This proof of concept boots unkernel `v0.3.0-261202-b033dc7`, the latest stable GitHub release verified on December 7, 2026. A .NET 10 console process embeds Wasmtime 50.0.1, runs an AArch64 BusyBox workload from the bundled initramfs, and returns the guest's poweroff status. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
+
+## Reproducing verification from a fresh checkout
+
+Install the .NET 10 SDK, PowerShell 7.2 or later, and Node.js 24 or later with npm. Linux and WSL also use `script` from util-linux and `stty` from GNU Coreutils. From the repository root, run the verification script. [unkernel SDK requirements](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/0.index.md), [util-linux `script`](https://man7.org/linux/man-pages/man1/script.1.html)
+
+```powershell
+pwsh -NoProfile -File scripts/Verify.ps1
+```
+
+`Verify.ps1` prepares the kernel, restores the locked NuGet package, and builds the host. It checks unattended boot and drives a BusyBox terminal with four mounts. It verifies guest and host read-only enforcement, parallel transfer contents, per-mount unmounting, and temporary initramfs cleanup. The script returns a nonzero exit code on failure and writes `boot.log` and `mounts.log` under `.artifacts/verification/` as it reaches those checks. On Windows it installs the locked `node-pty` package into that directory for the terminal test. Use `-OutputDirectory` to select a different directory for all generated files. [node-pty](https://github.com/microsoft/node-pty)
+
+`Prepare.ps1` checks the SHA-256 of the official `unkernel-up.wasm`, extracts its bundled initramfs, and uses Binaryen 132.0.0 to produce `.artifacts/unkernel-asyncify.wasm` by default. If the PowerShell download fails, it retries with `curl` when available. For an unattended boot check by itself, use `scripts/Test.ps1` after preparation. [Binaryen 132](https://github.com/WebAssembly/binaryen/tree/version_132), [Wasmtime .NET embedding](https://github.com/bytecodealliance/wasmtime-dotnet/tree/v50.0.1)
+
+## Interactive BusyBox shell
+
+From a terminal, start the host in interactive mode with the following command. On Unix hosts, the host uses `stty` to set and restore terminal attributes.
+
+```powershell
+dotnet run -c Release -- --interactive
+```
+
+At the BusyBox `~ #` prompt, enter commands such as `uname -m` or `ls /`. `Ctrl+C` interrupts the guest's foreground command. Enter `exit` or press `Ctrl+D` on an empty prompt to power off the guest and return to the host terminal. Interactive mode runs until guest shutdown.
+
+## Host directory mounts and read-only access
+
+Repeat `--mount` once per existing host directory. In the following example BusyBox can read from `/work/input` and write to `/work/output`. Each `--at` and `--read-only` applies to the mount it follows.
+
+```powershell
+dotnet run -c Release -- --interactive --mount ./samples --at /work/input --read-only --mount ./out --at /work/output
+```
+
+`--at` defaults to `/mnt/host`. Use a distinct absolute Linux path for each mount. Quote a host or guest path that contains spaces. For nested guest paths, the host mounts the parent first. The mount helper creates any missing mount-point directories in the filesystem that contains the target. In BusyBox, `ls /work/input` lists the input directory, and `printf 'hello\n' > /work/output/guest.txt` writes directly to the host's `out` directory.
+
+The guest mount and the host file server both enforce `--read-only`. The .NET process serves the directories over 9P2000.L using unkernel's in-process vsock transport and the process account's file permissions. The PoC supports reading, writing, creating and removing regular files, as well as listing, creating and removing directories. Path lookup skips symbolic links and Windows reparse points. The bundled mount helper caches guest lookups of host names and attributes for up to one second. [unkernel host mounts](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/7.mounts.md)
+
+## Linux task switching in the .NET process
+
+The upstream JavaScript host suspends and resumes Wasm call stacks through JSPI. The preparation script instruments the release module with Binaryen Asyncify. When Linux calls `unkernel.wasm_switch_to`, the C# host saves the outgoing call stack to a separate Wasm memory. It enters a new task through `ret_from_fork` or rewinds a suspended task to resume it. The guest uses 128 MiB of RAM, with another 32 MiB for Asyncify stacks. Wasmtime's WASI Preview 1 implementation handles clocks and console I/O and reads the initramfs from a read-only preopened directory. The interactive shell uses `/dev/hvc0` as its controlling terminal. [unkernel host ABI](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/js/core/kernel.ts), [Binaryen Asyncify implementation](https://github.com/WebAssembly/binaryen/blob/version_132/src/passes/Asyncify.cpp)
+
+## Boot verification and scope
+
+The smoke test checks that Linux mounts `/proc`, BusyBox reports `Linux 7.3.4+` and `aarch64`, a background `sleep` process completes, and the guest powers off with exit code 0. It checks the host's task-switch and stack-resume counts as well. The PoC uses a single virtual CPU and the AArch64 interpreter in the bundled BusyBox environment. [unkernel base initramfs](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/guest/base/initramfs/init)
+
+The smoke test passed on Windows x64. The same host DLL also ran the workload and powered off with exit code 0 on Ubuntu x64 under WSL. Both terminals accepted guest commands, forwarded `Ctrl+C` to the guest and restored the host terminal mode after shutdown.
+
+The mounted-directory checks passed on Windows x64 and Ubuntu x64 under WSL. They covered files created from either side during the session and a 1.25 MiB file round trip.
+
+On Windows x64 and WSL Ubuntu x64, read-only and writable mounts ran in the same session. The host rejected changes to a read-only export even when the guest opened a second mount with write access enabled. The WSL test also checked four concurrent mounts, nested paths, parallel transfers and isolated unmounting.
+
+The repository keeps the host code and preparation scripts. The scripts fetch the upstream binaries and produce local files under `.artifacts/`. The upstream project publishes license and third-party notices for those binaries. [unkernel license and notices](https://github.com/pithings/unkernel/tree/v0.3.0-261202-b033dc7#-license)

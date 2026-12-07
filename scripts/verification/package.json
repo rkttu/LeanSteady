@@ -1,0 +1,7 @@
+{
+  "name": "unkernel-host-verification",
+  "private": true,
+  "dependencies": {
+    "node-pty": "1.1.0"
+  }
+}

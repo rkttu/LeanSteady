@@ -8,16 +8,23 @@ param(
 $ErrorActionPreference = 'Stop'
 $project = Join-Path $PSScriptRoot '../UnkernelHost.csproj'
 if ($HostAssembly) {
-    $lines = & dotnet $HostAssembly $OutputDirectory 2>&1
+    $arguments = @($HostAssembly, $OutputDirectory)
 }
 else {
-    $lines = & dotnet run --project $project --configuration Release -- $OutputDirectory 2>&1
+    $arguments = @('run', '--project', $project, '--configuration', 'Release', '--', $OutputDirectory)
+}
+
+$lines = [System.Collections.Generic.List[string]]::new()
+& dotnet @arguments 2>&1 | ForEach-Object {
+    $line = $_.ToString()
+    $lines.Add($line)
+    Write-Output $line
 }
 $exitCode = $LASTEXITCODE
-$lines | ForEach-Object { $_.ToString() }
 $log = $lines -join "`n"
 
 if ($exitCode -ne 0 -or
+    $log -notmatch '(?ms)^\[host\] Preparing the guest boot environment\..*?^\[host\] Compiling the WebAssembly kernel with Wasmtime\..*?^\[host\] Initializing guest memory and devices\..*?^\[host\] Starting Linux\..*?^\[\s*[0-9.]+\] Linux version ' -or
     $log -notmatch '(?m)^Linux 7\.3\.4\+\s*$' -or
     $log -notmatch '(?m)^aarch64\s*$' -or
     $log -notmatch '(?m)^WASMTIME_UNKERNEL_OK\s*$' -or

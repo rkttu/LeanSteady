@@ -26,6 +26,8 @@ dotnet run -c Release -- --interactive
 
 At the BusyBox `~ #` prompt, enter commands such as `uname -m` or `ls /`. `Ctrl+C` interrupts the guest's foreground command. Enter `exit` or press `Ctrl+D` on an empty prompt to power off the guest and return to the host terminal. Interactive mode runs until guest shutdown.
 
+The host prints preparation, Wasmtime compilation and device initialization as they happen. During a long compilation it reports elapsed time every three seconds. After `[host] Starting Linux.`, the guest writes its own kernel messages to the terminal through WASI. `Test.ps1` also prints the boot output as it arrives.
+
 ## Host directory mounts and read-only access
 
 Repeat `--mount` once per existing host directory. In the following example BusyBox can read from `/work/input` and write to `/work/output`. Each `--at` and `--read-only` applies to the mount it follows.

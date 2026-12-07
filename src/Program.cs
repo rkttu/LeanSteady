@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using Wasmtime;
 
 const string GuestScript = "set -e; /bin/mount -t proc proc /proc; test -r /proc/version; " +
@@ -56,6 +57,7 @@ if (!File.Exists(kernelPath) || !File.Exists(Path.Combine(bootDir, "initrd")))
 var scheduler = new KernelScheduler();
 try
 {
+    WriteBootStatus("Preparing the guest boot environment.");
     var exports = new Dictionary<string, DirectoryExport>(StringComparer.Ordinal);
     var mountCommands = new List<string>();
     // Parent paths precede child paths so a later parent mount cannot hide a child mount.
@@ -73,7 +75,8 @@ try
         .WithMultiMemory(true)
         .WithTailCalls(true)
         .WithEpochInterruption(true));
-    using var module = Module.FromFile(engine, kernelPath);
+    using var module = CompileKernel(engine, kernelPath);
+    WriteBootStatus("Initializing guest memory and devices.");
     using var linker = new Linker(engine);
     using var store = new Store(engine);
     var wasi = new WasiConfiguration()
@@ -95,13 +98,14 @@ try
     DefineKernelImports(linker, module, scheduler, guestMemory, mount);
 
     store.SetEpochDeadline(1);
-    using var terminal = interactive ? HostTerminal.Open() : null;
     using var timeout = interactive ? new CancellationTokenSource() : new CancellationTokenSource(TimeSpan.FromSeconds(30));
     using var interrupt = timeout.Token.Register(engine.IncrementEpoch);
     try
     {
         var instance = linker.Instantiate(store, module);
         mount?.Bind(instance);
+        WriteBootStatus("Starting Linux.");
+        using var terminal = interactive ? HostTerminal.Open() : null;
         scheduler.Run(instance);
     }
     catch (TrapException ex) when (ex.Type == TrapCode.Interrupt && timeout.IsCancellationRequested)
@@ -122,6 +126,37 @@ catch (Exception ex) when (ex is WasmtimeException or IOException or InvalidOper
 }
 
 return 1;
+
+static Module CompileKernel(Engine engine, string path)
+{
+    WriteBootStatus("Compiling the WebAssembly kernel with Wasmtime.");
+    var elapsed = Stopwatch.StartNew();
+    var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+    var progress = ReportCompilationAsync(timer, elapsed);
+    try
+    {
+        return Module.FromFile(engine, path);
+    }
+    finally
+    {
+        timer.Dispose();
+        progress.GetAwaiter().GetResult();
+    }
+}
+
+static async Task ReportCompilationAsync(PeriodicTimer timer, Stopwatch elapsed)
+{
+    while (await timer.WaitForNextTickAsync())
+    {
+        WriteBootStatus(FormattableString.Invariant($"Kernel compilation in progress ({elapsed.Elapsed.TotalSeconds:F0} s elapsed)."));
+    }
+}
+
+static void WriteBootStatus(string message)
+{
+    Console.Error.WriteLine($"[host] {message}");
+    Console.Error.Flush();
+}
 
 static void DefineKernelImports(Linker linker, Module module, KernelScheduler scheduler, Memory guestMemory, MountVsock? mount)
 {

@@ -71,11 +71,15 @@ try
     string guestScript = interactive ? ShellSetup + string.Concat(mountCommands) + ShellScript : GuestScript;
     using var mountBoot = exports.Count == 0 ? null : MountBoot.Create(bootDir, guestScript);
     string bootArgs = mountBoot is null ? $"console=hvc0 rdinit=/bin/sh -- -c \"{guestScript}\"" : MountBoot.BootArgs;
-    using var engine = new Engine(new Config()
+    using var config = new Config()
         .WithMultiMemory(true)
         .WithTailCalls(true)
-        .WithEpochInterruption(true));
-    using var module = CompileKernel(engine, kernelPath);
+        .WithEpochInterruption(true);
+    KernelCache.Configure(config, artifactDir, mountOptions, WriteBootStatus);
+    using var engine = new Engine(config);
+    var loadTime = Stopwatch.StartNew();
+    using var module = LoadKernel(engine, kernelPath);
+    WriteBootStatus(FormattableString.Invariant($"Kernel loaded in {loadTime.Elapsed.TotalSeconds:F3} s."));
     WriteBootStatus("Initializing guest memory and devices.");
     using var linker = new Linker(engine);
     using var store = new Store(engine);
@@ -127,12 +131,12 @@ catch (Exception ex) when (ex is WasmtimeException or IOException or InvalidOper
 
 return 1;
 
-static Module CompileKernel(Engine engine, string path)
+static Module LoadKernel(Engine engine, string path)
 {
-    WriteBootStatus("Compiling the WebAssembly kernel with Wasmtime.");
+    WriteBootStatus("Loading the WebAssembly kernel with Wasmtime.");
     var elapsed = Stopwatch.StartNew();
     var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
-    var progress = ReportCompilationAsync(timer, elapsed);
+    var progress = ReportKernelLoadAsync(timer, elapsed);
     try
     {
         return Module.FromFile(engine, path);
@@ -144,11 +148,11 @@ static Module CompileKernel(Engine engine, string path)
     }
 }
 
-static async Task ReportCompilationAsync(PeriodicTimer timer, Stopwatch elapsed)
+static async Task ReportKernelLoadAsync(PeriodicTimer timer, Stopwatch elapsed)
 {
     while (await timer.WaitForNextTickAsync())
     {
-        WriteBootStatus(FormattableString.Invariant($"Kernel compilation in progress ({elapsed.Elapsed.TotalSeconds:F0} s elapsed)."));
+        WriteBootStatus(FormattableString.Invariant($"Kernel loading in progress ({elapsed.Elapsed.TotalSeconds:F0} s elapsed)."));
     }
 }
 

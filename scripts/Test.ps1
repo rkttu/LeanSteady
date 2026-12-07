@@ -22,9 +22,18 @@ $lines = [System.Collections.Generic.List[string]]::new()
 }
 $exitCode = $LASTEXITCODE
 $log = $lines -join "`n"
+$bootStages = @(
+    '^\[host\] Preparing the guest boot environment\.'
+    '^\[host\] Loading the WebAssembly kernel with Wasmtime\.'
+    '^\[host\] Kernel loaded in [0-9.]+ s\.'
+    '^\[host\] Initializing guest memory and devices\.'
+    '^\[host\] Starting Linux\.'
+    '^\[\s*[0-9.]+\] Linux version '
+)
+$bootSequence = '(?ms)' + ($bootStages -join '.*?')
 
 if ($exitCode -ne 0 -or
-    $log -notmatch '(?ms)^\[host\] Preparing the guest boot environment\..*?^\[host\] Compiling the WebAssembly kernel with Wasmtime\..*?^\[host\] Initializing guest memory and devices\..*?^\[host\] Starting Linux\..*?^\[\s*[0-9.]+\] Linux version ' -or
+    $log -notmatch $bootSequence -or
     $log -notmatch '(?m)^Linux 7\.3\.4\+\s*$' -or
     $log -notmatch '(?m)^aarch64\s*$' -or
     $log -notmatch '(?m)^WASMTIME_UNKERNEL_OK\s*$' -or

@@ -26,7 +26,9 @@ dotnet run -c Release -- --interactive
 
 At the BusyBox `~ #` prompt, enter commands such as `uname -m` or `ls /`. `Ctrl+C` interrupts the guest's foreground command. Enter `exit` or press `Ctrl+D` on an empty prompt to power off the guest and return to the host terminal. Interactive mode runs until guest shutdown.
 
-The host prints preparation, Wasmtime compilation and device initialization as they happen. During a long compilation it reports elapsed time every three seconds. After `[host] Starting Linux.`, the guest writes its own kernel messages to the terminal through WASI. `Test.ps1` also prints the boot output as it arrives.
+The host prints preparation, kernel loading and device initialization as they happen. During a long kernel load it reports elapsed time every three seconds. After `[host] Starting Linux.`, the guest writes its own kernel messages to the terminal through WASI. `Test.ps1` also prints the boot output as it arrives.
+
+Wasmtime stores compiled code under `wasmtime-cache/` in the artifact directory (by default, `.artifacts/wasmtime-cache/`). An empty or incompatible cache triggers compilation. A compatible cache entry speeds up the next run. The `Kernel loaded in` message reports the time for that step. If the cache directory is unavailable or overlaps a writable guest mount, the host boots with fresh compilation. [Wasmtime cache configuration](https://docs.wasmtime.dev/cli-cache.html)
 
 ## Host directory mounts and read-only access
 
@@ -55,3 +57,18 @@ The mounted-directory checks passed on Windows x64 and Ubuntu x64 under WSL. The
 On Windows x64 and WSL Ubuntu x64, read-only and writable mounts ran in the same session. The host rejected changes to a read-only export even when the guest opened a second mount with write access enabled. The WSL test also checked four concurrent mounts, nested paths, parallel transfers and isolated unmounting.
 
 The repository keeps the host code and preparation scripts. The scripts fetch the upstream binaries and produce local files under `.artifacts/`. The upstream project publishes license and third-party notices for those binaries. [unkernel license and notices](https://github.com/pithings/unkernel/tree/v0.3.0-261202-b033dc7#-license)
+
+## Disk cache reuse measurements
+
+Both environments used the same Release host DLL, Wasm kernel and initramfs. Each environment started with an empty cache and booted three times from the same artifact directory in separate `dotnet` processes. The `Kernel loaded in` message supplied the kernel load time. The first Linux log was timed from process launch.
+
+| Environment | Run | Kernel load | First Linux log |
+| --- | --- | ---: | ---: |
+| Windows x64 | First | 11.621 s | 11.742 s |
+| Windows x64 | Second | 0.167 s | 0.277 s |
+| Windows x64 | Third | 0.163 s | 0.269 s |
+| WSL Ubuntu x64 | First | 10.561 s | 10.819 s |
+| WSL Ubuntu x64 | Second | 0.173 s | 0.328 s |
+| WSL Ubuntu x64 | Third | 0.159 s | 0.311 s |
+
+The first run on each platform created cache files, and all six guests exited with code 0. The multi-mount checks passed under WSL. On Windows, the guest also booted and mounted its directory successfully when the host skipped the cache because its path overlapped a writable mount.

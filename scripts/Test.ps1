@@ -6,7 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$project = Join-Path $PSScriptRoot '../UnkernelHost.csproj'
+$project = Join-Path $PSScriptRoot '../Unkernel.Host.csproj'
 if ($HostAssembly) {
     $arguments = @($HostAssembly, $OutputDirectory)
 }

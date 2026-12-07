@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $output = New-Item -ItemType Directory -Path $OutputDirectory -Force
 $verification = New-Item -ItemType Directory -Path (Join-Path $output.FullName 'verification') -Force
 $build = Join-Path $verification.FullName 'build'
-$project = Join-Path $PSScriptRoot '../UnkernelHost.csproj'
+$project = Join-Path $PSScriptRoot '../Unkernel.Host.csproj'
 $ptyTools = Join-Path $verification.FullName 'pty'
 $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
 
@@ -25,7 +25,7 @@ function Invoke-Tool {
 
 Invoke-Tool $dotnet @('restore', $project, '--artifacts-path', $build, '--locked-mode')
 Invoke-Tool $dotnet @('build', $project, '--artifacts-path', $build, '-c', 'Release', '--no-restore')
-$assembly = Join-Path $build 'bin/UnkernelHost/release/UnkernelHost.dll'
+$assembly = Join-Path $build 'bin/Unkernel.Host/release/Unkernel.Host.dll'
 
 & (Join-Path $PSScriptRoot 'Test.ps1') -OutputDirectory $output.FullName -HostAssembly $assembly |
     Tee-Object -FilePath (Join-Path $verification.FullName 'boot.log')

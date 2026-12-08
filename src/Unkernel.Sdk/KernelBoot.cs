@@ -57,7 +57,7 @@ internal static class KernelBoot
     public static void Run(Engine engine, Module module, string bootDirectory, string bootArguments,
         KernelScheduler scheduler, IReadOnlyDictionary<string, DirectoryExport> exports, bool inheritInput,
         Stream? console, GuestControl? control, Action<string> report, CancellationToken cancellationToken,
-        Func<IDisposable>? openTerminal = null, bool enableNetwork = false)
+        Func<IDisposable>? openTerminal = null, bool enableNetwork = false, string? rootfsImage = null)
     {
         report("Initializing guest memory and devices.");
         using var linker = new Linker(engine);
@@ -80,8 +80,9 @@ internal static class KernelBoot
 
         store.SetWasiConfiguration(wasi);
         linker.DefineWasi();
-        const int GuestMemoryPages = 2048; // 128 MiB, separate from Asyncify memory.
-        var guestMemory = new Memory(store, GuestMemoryPages, GuestMemoryPages);
+        int guestMemoryPages = rootfsImage is null ? 2048 : 8192; // 128 MiB for BusyBox, 512 MiB for Debian.
+        var guestMemory = new Memory(store, guestMemoryPages, guestMemoryPages);
+        using var disk = rootfsImage is null ? null : new GuestDisk(rootfsImage);
         using var vsock = exports.Count > 0 || control is not null ? new GuestVsock(guestMemory, exports, control) : null;
         if (enableNetwork) report("Starting the kwnet bridge.");
         using var network = enableNetwork
@@ -96,7 +97,7 @@ internal static class KernelBoot
         {
             HostConsolePoll.Define(engine, store, linker, guestMemory, vsock, network);
         }
-        DefineKernelImports(linker, module, scheduler, guestMemory, vsock, network);
+        DefineKernelImports(linker, module, scheduler, guestMemory, vsock, network, disk);
 
         store.SetEpochDeadline(1);
         using var interrupt = cancellationToken.Register(engine.IncrementEpoch);
@@ -117,7 +118,7 @@ internal static class KernelBoot
     }
 
     private static void DefineKernelImports(Linker linker, Module module, KernelScheduler scheduler, Memory guestMemory,
-        GuestVsock? mount, GuestNetwork? network)
+        GuestVsock? mount, GuestNetwork? network, GuestDisk? disk)
     {
         const string ns = "unkernel";
         const int NoDevice = -19;
@@ -132,8 +133,7 @@ internal static class KernelBoot
         });
         linker.DefineFunction(ns, "wasm_driver_console_size", () => 0);
         linker.DefineFunction(ns, "wasm_driver_virtio_init", (int _) => 0);
-        linker.DefineFunction(ns, "wasm_driver_block_info", (int _, long _) => NoDevice);
-        linker.DefineFunction(ns, "wasm_driver_block_reap", () => 0L);
+        GuestDisk.Define(linker, ns, guestMemory, disk);
         linker.DefineFunction(ns, "kw_host_jit_caps", () => 0);
         mount?.Define(linker, ns);
         network?.Define(linker, ns);
@@ -144,7 +144,7 @@ internal static class KernelBoot
                 (network is not null && import.Name.StartsWith(GuestNetwork.ImportPrefix, StringComparison.Ordinal)) || import.Name is
                 "wasm_switch_to" or "wasm_snapshot_point" or "wasm_dump_stacktrace" or
                 "wasm_driver_console_size" or "wasm_driver_virtio_init" or "wasm_driver_block_info" or
-                "wasm_driver_block_reap" or "kw_host_jit_caps")
+                "wasm_driver_block_submit" or "wasm_driver_block_reap" or "kw_host_jit_caps")
             {
                 continue;
             }

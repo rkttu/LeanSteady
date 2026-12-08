@@ -81,6 +81,32 @@ The host prints preparation, kernel loading and device initialization as they ha
 
 Wasmtime stores compiled code under `wasmtime-cache/` in the artifact directory (by default, `.artifacts/wasmtime-cache/`). An empty or incompatible cache triggers compilation. A compatible cache entry speeds up the next run. The `Kernel loaded in` message reports the time for that step. If the cache directory is unavailable or overlaps a writable guest mount, the host boots with fresh compilation. [Wasmtime cache configuration](https://docs.wasmtime.dev/cli-cache.html)
 
+## Booting Debian in the host terminal
+
+With the existing kernel bundle prepared, start a Debian login shell with `--debian`.
+
+```powershell
+dotnet run --project src/Unkernel.Host -c Release -- --interactive --debian
+```
+
+The host downloads the matching unkernel release's Debian 13.7 ARM64 image, checks its SHA-256 and reuses it under `distros/<unkernel-release>/debian.erofs` in the artifact directory. Use `--debian --image <path>` to supply a compatible ARM64 Debian EROFS or ext4 image with unkernel's boot files and the `kwroot` volume label. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [unkernel disks](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/6.disks.md)
+
+At the shell, try `cat /etc/os-release` and `dpkg --print-architecture`. Debian starts a new login shell after `exit`. Use `sudo /usr/local/sbin/poweroff` to shut down the guest. The `--network`, `--forward` and `--mount` options also work after `--debian`. Host directory mounts are available after the `Debian host mounts are ready.` message.
+
+## Running Debian commands from the SDK
+
+`BootDebianAsync` waits for Debian's command service and returns an `UnkernelSession`. Omit `imagePath` to use the same image cache as the host. [SDK boot API](src/Unkernel.Sdk/UnkernelKernel.cs)
+
+```csharp
+await using var kernel = await UnkernelKernel.CompileAsync(".artifacts");
+await using var linux = await kernel.BootDebianAsync();
+await linux.ReadFileAsync("/etc/os-release", Console.OpenStandardOutput());
+```
+
+Debian sessions support `RunAsync`, `ReadFileAsync`, `WriteFileAsync` and `ForwardTcp`. Debian gets 512 MiB of guest memory. The VM opens the base image read-only and keeps root filesystem changes in memory for the session. `StartSshAsync` provisions the BusyBox guest. For an SSH server you run in Debian, use `ForwardTcp`. [SDK session API](src/Unkernel.Sdk/UnkernelSession.cs)
+
+Run `dotnet run --file samples/DebianDemo.cs -c Release` from the repository root to print the distribution and architecture and round-trip command input. Pass the artifact directory as the first argument and an optional local image as the second. [Debian sample](samples/DebianDemo.cs)
+
 ## Guest network access through kwnet
 
 Start the shell with `dotnet run --project src/Unkernel.Host -c Release -- --interactive --network`. In an SDK app, pass `enableNetwork: true` to `BootAsync`. Both commands enable the guest's IPv4 interface and DNS through the upstream unkernel network stack, which uses host TCP and UDP sockets. Network mode requires Node.js 24 or later on PATH. The guest's outbound connections use the host process's network access. [unkernel network backend](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/4.network.md)
@@ -137,7 +163,7 @@ The guest mount and the host file server both enforce `--read-only`. The .NET pr
 
 ## Linux task switching in the .NET process
 
-The upstream JavaScript host suspends and resumes Wasm call stacks through JSPI. The bundle builder instruments the release module with Binaryen Asyncify. When Linux calls `unkernel.wasm_switch_to`, the C# host saves the outgoing call stack to a separate Wasm memory. It enters a new task through `ret_from_fork` or rewinds a suspended task to resume it. The guest uses 128 MiB of RAM, with another 32 MiB for Asyncify stacks. Wasmtime's WASI Preview 1 implementation handles clocks and console I/O and reads the initramfs from a read-only preopened directory. The interactive shell uses `/dev/hvc0` as its controlling terminal. [unkernel host ABI](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/js/core/kernel.ts), [Binaryen Asyncify implementation](https://github.com/WebAssembly/binaryen/blob/version_132/src/passes/Asyncify.cpp)
+The upstream JavaScript host suspends and resumes Wasm call stacks through JSPI. The bundle builder instruments the release module with Binaryen Asyncify. When Linux calls `unkernel.wasm_switch_to`, the C# host saves the outgoing call stack to a separate Wasm memory. It enters a new task through `ret_from_fork` or rewinds a suspended task to resume it. BusyBox uses 128 MiB of guest RAM and Debian uses 512 MiB. Both use another 32 MiB for Asyncify stacks. Wasmtime's WASI Preview 1 implementation handles clocks and console I/O and reads the initramfs from a read-only preopened directory. The interactive shell uses `/dev/hvc0` as its controlling terminal. [unkernel host ABI](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/js/core/kernel.ts), [Binaryen Asyncify implementation](https://github.com/WebAssembly/binaryen/blob/version_132/src/passes/Asyncify.cpp)
 
 ## Boot verification and scope
 
@@ -152,6 +178,12 @@ The mounted-directory checks passed on Windows x64 and Ubuntu x64 under WSL. The
 On Windows x64 and WSL Ubuntu x64, read-only and writable mounts ran in the same session. The host rejected changes to a read-only export even when the guest opened a second mount with write access enabled. The WSL test also checked four concurrent mounts, nested paths, parallel transfers and isolated unmounting.
 
 The SDK fetches pinned upstream binaries and the host places prepared files in `.artifacts/` by default. The upstream project publishes license and third-party notices for those binaries. [unkernel license and notices](https://github.com/pithings/unkernel/tree/v0.3.0-261202-b033dc7#-license)
+
+## Debian boot and session verification
+
+The Debian 13.7 EROFS image booted in the Host login shell and the SDK on Windows x64 and WSL Ubuntu x64. `/etc/os-release` reported `ID=debian`, `dpkg --print-architecture` printed `arm64`, and the SDK round-tripped command input and output. On both hosts, the read-only mount rejected writes and the writable mount delivered a guest-created file. A guest HTTP server responded through the vsock port forward, and the guest shut down with exit code 0. [Debian SDK sample](samples/DebianDemo.cs)
+
+On Windows, the Host reused the verified EROFS image without another download. The SDK read and wrote a file in the Debian root filesystem, checked that a fresh session dropped the changes, and booted BusyBox with the same compiled kernel. The SDK rejected an Alpine image as a Debian boot source. Under WSL, Debian also booted from a local `kwroot` ext4 image and `curl` fetched the Example Domain HTML title. Release builds and `Unkernel.Host --verify --skip-prepare` passed on both hosts. [Debian boot API](src/Unkernel.Sdk/UnkernelKernel.cs)
 
 ## Disk cache reuse measurements
 

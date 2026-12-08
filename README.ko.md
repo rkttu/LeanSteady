@@ -81,6 +81,32 @@ dotnet run -c Release --project src/Unkernel.Host -- --interactive
 
 Wasmtime은 산출물 디렉터리의 `wasmtime-cache/`에 컴파일 결과를 저장합니다. 기본 경로는 `.artifacts/wasmtime-cache/`입니다. 호환되는 캐시 항목이 있으면 다음 실행에서 재사용합니다. `Kernel loaded in` 메시지로 커널 로드 시간을 확인할 수 있습니다. 캐시를 사용할 수 없거나 게스트의 쓰기 가능한 마운트와 경로가 겹치면 새로 컴파일해 부팅합니다. [Wasmtime 캐시 설정](https://docs.wasmtime.dev/cli-cache.html)
 
+## Host 터미널에서 Debian 부팅
+
+기존 커널 번들을 준비한 뒤 `--debian`을 지정하면 Debian 로그인 셸을 엽니다.
+
+```powershell
+dotnet run --project src/Unkernel.Host -c Release -- --interactive --debian
+```
+
+Host는 커널과 같은 unkernel 릴리스의 Debian 13.7 ARM64 이미지를 내려받고 SHA-256을 확인합니다. 다음 부팅부터는 산출물 디렉터리의 `distros/<unkernel 릴리스>/debian.erofs`를 재사용합니다. `--debian --image <경로>`로 로컬 이미지를 지정할 수도 있습니다. 로컬 이미지는 unkernel 부팅 구성과 `kwroot` 볼륨 레이블을 갖춘 ARM64 Debian EROFS 또는 ext4 이미지 형식을 사용합니다. [unkernel 릴리스](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [unkernel 디스크 문서](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/6.disks.md)
+
+셸에서 `cat /etc/os-release`와 `dpkg --print-architecture`를 실행할 수 있습니다. Debian은 `exit` 후 로그인 셸을 다시 시작합니다. `sudo /usr/local/sbin/poweroff`로 게스트를 종료합니다. `--debian` 뒤에 `--network`, `--forward`, `--mount`를 함께 지정할 수 있습니다. 호스트 디렉터리 마운트는 `Debian host mounts are ready.` 로그를 출력한 뒤 사용할 수 있습니다.
+
+## SDK 세션에서 Debian 명령 실행
+
+`BootDebianAsync`는 Debian의 명령 서비스가 응답할 때까지 기다린 뒤 `UnkernelSession`을 반환합니다. `imagePath`를 생략하면 Host와 같은 이미지 캐시를 사용합니다. [SDK 부팅 API](src/Unkernel.Sdk/UnkernelKernel.cs)
+
+```csharp
+await using var kernel = await UnkernelKernel.CompileAsync(".artifacts");
+await using var linux = await kernel.BootDebianAsync();
+await linux.ReadFileAsync("/etc/os-release", Console.OpenStandardOutput());
+```
+
+기존 `RunAsync`, `ReadFileAsync`, `WriteFileAsync`, `ForwardTcp`를 Debian 세션에서도 사용합니다. Debian에는 게스트 메모리 512 MiB를 할당합니다. Debian의 원본 이미지는 읽기 전용으로 연결하며 게스트 루트 파일시스템의 변경 사항은 세션을 종료하면 사라집니다. 기존 `StartSshAsync`는 BusyBox 세션용입니다. Debian에서 따로 실행한 SSH 서버에 접속할 때는 `ForwardTcp`를 사용합니다. [SDK 세션 API](src/Unkernel.Sdk/UnkernelSession.cs)
+
+저장소 루트에서 `dotnet run --file samples/DebianDemo.cs -c Release`를 실행하면 게스트 배포판과 아키텍처를 확인하고 표준 입력을 게스트 명령에 전달해 출력을 받습니다. 첫 번째 인수로 산출물 디렉터리, 두 번째 인수로 로컬 이미지 경로를 지정할 수 있습니다. [Debian 예제](samples/DebianDemo.cs)
+
 ## BusyBox 셸의 외부 네트워크 접속
 
 `dotnet run --project src/Unkernel.Host -c Release -- --interactive --network`로 셸을 시작하면 게스트에서 외부 네트워크에 접속할 수 있습니다. SDK에서는 `BootAsync(enableNetwork: true)`를 호출합니다. 두 방식 모두 업스트림 unkernel 네트워크 스택을 통해 게스트 IPv4와 DNS를 호스트의 TCP 및 UDP 소켓에 연결합니다. 네트워크 모드에는 PATH에서 실행할 수 있는 Node.js 24 이상이 필요합니다. 게스트의 외부 접속은 호스트 프로세스가 접근할 수 있는 네트워크를 사용합니다. [unkernel 네트워크 백엔드](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/4.network.md)
@@ -137,7 +163,7 @@ dotnet run -c Release --project src/Unkernel.Host -- --interactive --mount ./sam
 
 ## .NET 프로세스 안에서의 Linux 태스크 전환
 
-업스트림 JavaScript 호스트는 JSPI로 Wasm 호출 스택을 중단하고 재개합니다. SDK는 번들을 빌드할 때 릴리스 모듈에 Binaryen Asyncify를 적용합니다. Linux가 `unkernel.wasm_switch_to`를 호출하면 C# 호스트가 전환 전 태스크의 호출 스택을 별도 Wasm 메모리에 저장합니다. 새 태스크는 `ret_from_fork`로 시작하고 중단한 태스크는 저장한 스택을 복원해 재개합니다. 게스트 RAM은 128 MiB이며 호출 스택에는 32 MiB를 따로 할당합니다. Wasmtime의 WASI Preview 1 구현은 시계와 콘솔 입출력을 처리하고 읽기 전용 디렉터리에서 initramfs를 읽습니다. 대화형 셸은 `/dev/hvc0`을 제어 터미널로 사용합니다. [unkernel 호스트 ABI](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/js/core/kernel.ts), [Binaryen Asyncify 구현](https://github.com/WebAssembly/binaryen/blob/version_132/src/passes/Asyncify.cpp)
+업스트림 JavaScript 호스트는 JSPI로 Wasm 호출 스택을 중단하고 재개합니다. SDK는 번들을 빌드할 때 릴리스 모듈에 Binaryen Asyncify를 적용합니다. Linux가 `unkernel.wasm_switch_to`를 호출하면 C# 호스트가 전환 전 태스크의 호출 스택을 별도 Wasm 메모리에 저장합니다. 새 태스크는 `ret_from_fork`로 시작하고 중단한 태스크는 저장한 스택을 복원해 재개합니다. BusyBox의 게스트 RAM은 128 MiB이며 Debian의 게스트 RAM은 512 MiB입니다. 두 모드 모두 호출 스택에 32 MiB를 따로 할당합니다. Wasmtime의 WASI Preview 1 구현은 시계와 콘솔 입출력을 처리하고 읽기 전용 디렉터리에서 initramfs를 읽습니다. 대화형 셸은 `/dev/hvc0`을 제어 터미널로 사용합니다. [unkernel 호스트 ABI](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/js/core/kernel.ts), [Binaryen Asyncify 구현](https://github.com/WebAssembly/binaryen/blob/version_132/src/passes/Asyncify.cpp)
 
 ## 부팅 검증 범위
 
@@ -152,6 +178,12 @@ Windows x64와 WSL Ubuntu x64에서 `Unkernel.Host --verify` 검증을 통과했
 두 환경에서 읽기 전용과 쓰기 가능한 마운트를 한 세션에서 실행했습니다. 게스트가 읽기 전용 공유를 쓰기 가능한 모드로 다시 열어도 호스트 파일 서버가 변경을 거부했습니다. WSL에서는 마운트 네 개를 연결해 중첩 경로와 병렬 파일 전송을 확인하고, 일부 마운트를 해제한 뒤 나머지 마운트에서 파일을 읽고 썼습니다.
 
 SDK는 지정한 버전의 업스트림 바이너리를 내려받습니다. 호스트의 기본 산출물 경로는 `.artifacts/`입니다. 업스트림 저장소에서 바이너리의 라이선스와 외부 구성 요소 고지를 확인할 수 있습니다. [unkernel 라이선스와 고지](https://github.com/pithings/unkernel/tree/v0.3.0-261202-b033dc7#-license)
+
+## Debian 부팅과 세션 검증 결과
+
+Windows x64와 WSL Ubuntu x64에서 Debian 13.7 EROFS 이미지로 Host 로그인 셸과 SDK 세션을 부팅했습니다. `/etc/os-release`의 `ID=debian`, `dpkg --print-architecture`의 `arm64` 출력, SDK 명령의 표준 입력과 출력 왕복을 확인했습니다. 두 환경에서 Host의 읽기 전용 마운트는 쓰기를 거부했고 쓰기 가능한 마운트는 게스트가 쓴 파일을 호스트에 전달했습니다. vsock으로 포워딩한 HTTP 서버가 응답했고 게스트는 종료 코드 0을 반환했습니다. [Debian SDK 예제](samples/DebianDemo.cs)
+
+Windows에서는 검증한 EROFS 캐시를 다시 내려받지 않고 재사용했습니다. SDK로 게스트 루트 파일을 읽고 쓴 다음 두 번째 부팅에서 이전 세션의 변경 사항이 사라진 것을 확인했습니다. 같은 커널에서 BusyBox도 다시 부팅했고 Alpine 이미지로 요청한 Debian 부팅은 SDK가 거부했습니다. WSL에서는 로컬 `kwroot` ext4 이미지로도 부팅했고 `curl`로 Example Domain의 HTML 제목을 받았습니다. 두 환경의 Release 빌드와 `Unkernel.Host --verify --skip-prepare` 검증이 통과했습니다. [Debian 부팅 API](src/Unkernel.Sdk/UnkernelKernel.cs)
 
 ## 디스크 캐시 재사용 측정
 

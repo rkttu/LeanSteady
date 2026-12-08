@@ -1,3 +1,4 @@
+using System.Text;
 using Unkernel.Sdk;
 using Wasmtime;
 
@@ -10,17 +11,21 @@ internal static class HostBoot
         "export TERM=xterm; test -c /dev/hvc0; ";
     private const string ShellScript = "/bin/setsid -c /bin/sh -i </dev/hvc0 >/dev/hvc0 2>&1 || :; exec /bin/poweroff -f";
 
-    public static int Run(string artifactDirectory, bool interactive, List<MountOption> mountOptions,
-        Action<string> report, Stream? console = null, bool enableNetwork = false,
-        IReadOnlyList<(int HostPort, int GuestPort)>? forwardOptions = null)
+    public static void CheckPrepared(string artifactDirectory)
     {
-        string kernelPath = KernelBoot.KernelPath(artifactDirectory);
-        string bootDirectory = Path.Combine(artifactDirectory, "boot");
-        if (!File.Exists(kernelPath) || !File.Exists(Path.Combine(bootDirectory, "initrd")))
+        if (!File.Exists(KernelBoot.KernelPath(artifactDirectory)) ||
+            !File.Exists(Path.Combine(artifactDirectory, "boot", "initrd")))
         {
             throw new FileNotFoundException($"Run Unkernel.Host --prepare \"{artifactDirectory}\" to prepare the kernel and initramfs.");
         }
+    }
 
+    public static int Run(string artifactDirectory, bool interactive, List<MountOption> mountOptions,
+        Action<string> report, Stream? console = null, bool enableNetwork = false,
+        IReadOnlyList<(int HostPort, int GuestPort)>? forwardOptions = null, string? rootfsImage = null)
+    {
+        CheckPrepared(artifactDirectory);
+        string bootDirectory = Path.Combine(artifactDirectory, "boot");
         var scheduler = new KernelScheduler();
         report("Preparing the guest boot environment.");
         var exports = new Dictionary<string, DirectoryExport>(StringComparer.Ordinal);
@@ -34,20 +39,23 @@ internal static class HostBoot
             mountCommands.Add($"/usr/bin/kwbox 9p {name} {guestPath}{(option.ReadOnly ? " ro" : "")}; ");
         }
         bool forwardTcp = forwardOptions is { Count: > 0 };
+        bool debian = rootfsImage is not null;
         const string loopback = "/bin/busybox ip link set lo up\n";
         const string tty = "/usr/bin/kwbox tty serve </dev/null >/dev/null 2>&1 &\n";
         string guestScript = interactive
             ? ShellSetup + (enableNetwork ? GuestNetwork.SetupScript : forwardTcp ? loopback : "") +
                 string.Concat(mountCommands) + (forwardTcp ? tty : "") + ShellScript
             : GuestScript;
-        using var mountBoot = exports.Count == 0 && !enableNetwork && !forwardTcp
+        using var mountBoot = debian || (exports.Count == 0 && !enableNetwork && !forwardTcp)
             ? null : MountBoot.Create(bootDirectory, guestScript);
-        string bootArgs = mountBoot is null ? $"console=hvc0 rdinit=/bin/sh -- -c \"{guestScript}\"" : MountBoot.BootArgs;
+        string bootArgs = debian ? DebianRootfs.BootArguments
+            : mountBoot is null ? $"console=hvc0 rdinit=/bin/sh -- -c \"{guestScript}\"" : MountBoot.BootArgs;
         using var engine = KernelBoot.CreateEngine(artifactDirectory, mountOptions, report);
-        using var module = KernelBoot.LoadKernel(engine, kernelPath, report);
+        using var module = KernelBoot.LoadKernel(engine, KernelBoot.KernelPath(artifactDirectory), report);
         using var timeout = interactive ? new CancellationTokenSource() : new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        using var control = forwardTcp ? new GuestControl() : null;
+        using var control = forwardTcp || debian ? new GuestControl() : null;
         var forwards = new List<UnkernelTcpForward>();
+        Task? configureDebian = null;
         try
         {
             if (forwardOptions is not null)
@@ -59,12 +67,17 @@ internal static class HostBoot
                     report($"Forwarding TCP 127.0.0.1:{forward.HostPort} to guest 127.0.0.1:{guestPort}.");
                 }
             }
+            if (debian)
+            {
+                report($"Attaching the read-only Debian rootfs '{rootfsImage}'.");
+                configureDebian = ConfigureDebianAsync(control!, mountCommands, report, timeout);
+            }
             KernelBoot.Run(engine, module, mountBoot?.DirectoryPath ?? bootDirectory, bootArgs, scheduler,
                 exports, interactive, console, control, report, timeout.Token,
-                interactive ? HostTerminal.Open : null, enableNetwork);
+                interactive ? HostTerminal.Open : null, enableNetwork, rootfsImage);
             return 1;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (!debian)
         {
             report("The guest timed out.");
             return 124;
@@ -78,6 +91,51 @@ internal static class HostBoot
         {
             timeout.Cancel();
             Task.WhenAll(forwards.Select(forward => forward.DisposeAsync().AsTask())).GetAwaiter().GetResult();
+            configureDebian?.GetAwaiter().GetResult();
+        }
+    }
+
+    private static async Task ConfigureDebianAsync(GuestControl control, List<string> mountCommands,
+        Action<string> report, CancellationTokenSource lifetime)
+    {
+        using var startup = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        startup.CancelAfter(TimeSpan.FromSeconds(60));
+        const string errorMessage = "The selected root filesystem did not boot Debian.";
+        string script = $"{DebianRootfs.CheckCommand} || {{ echo '{errorMessage}' >&2; exit 1; }}; " +
+            string.Concat(mountCommands);
+        byte[] command = GuestCommand.CreateOpen("/bin/sh", ["-ec", script], null);
+        using var error = new MemoryStream();
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    int code = await GuestCommand.RunAsync(control, command, null, null, error, startup.Token)
+                        .ConfigureAwait(false);
+                    if (code != 0)
+                    {
+                        throw new IOException($"Debian guest setup failed (exit {code}). {Encoding.UTF8.GetString(error.ToArray()).TrimEnd()}");
+                    }
+                    if (mountCommands.Count > 0) report("Debian host mounts are ready.");
+                    return;
+                }
+                catch (GuestConnectionRefusedException)
+                {
+                    await Task.Delay(100, startup.Token).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (Exception ex) when (lifetime.IsCancellationRequested && ex is OperationCanceledException or IOException) { }
+        catch (OperationCanceledException ex)
+        {
+            lifetime.Cancel();
+            throw new TimeoutException("Debian did not start its command service before the startup timeout.", ex);
+        }
+        catch
+        {
+            lifetime.Cancel();
+            throw;
         }
     }
 }

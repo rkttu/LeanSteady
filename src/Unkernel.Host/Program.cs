@@ -5,7 +5,7 @@ using Unkernel.Sdk;
 using Wasmtime;
 
 const string Usage = """
-    Usage: Unkernel.Host [--interactive [--network] [--forward host-port:guest-port]... [--mount host-directory [--at guest-directory] [--read-only]]...] [artifact-directory]
+    Usage: Unkernel.Host [--interactive [--debian [--image rootfs-image]] [--network] [--forward host-port:guest-port]... [--mount host-directory [--at guest-directory] [--read-only]]...] [artifact-directory]
            Unkernel.Host --prepare artifact-directory [bundle.zip]
            Unkernel.Host --ssh public-key-file [--port host-port] [--network] [artifact-directory]
            Unkernel.Host --test [artifact-directory]
@@ -56,7 +56,9 @@ try
     }
 
     bool interactive = args is ["--interactive", ..];
-    bool enableNetwork = args is ["--interactive", "--network", ..];
+    bool debian = args is ["--interactive", "--debian", ..];
+    bool enableNetwork = false;
+    string? imagePath = null;
     var mountOptions = new List<MountOption>();
     var forwards = new List<(int HostPort, int GuestPort)>();
     int offset = 0;
@@ -64,7 +66,16 @@ try
     {
         try
         {
-            offset = enableNetwork ? 2 : 1;
+            offset = debian ? 2 : 1;
+            if (debian && offset < args.Length && args[offset] == "--image")
+            {
+                if (offset + 1 >= args.Length || args[offset + 1].StartsWith("--", StringComparison.Ordinal))
+                    throw new ArgumentException("--image requires a Debian rootfs image path.");
+                imagePath = args[offset + 1];
+                offset += 2;
+            }
+            enableNetwork = offset < args.Length && args[offset] == "--network";
+            if (enableNetwork) offset++;
             var ports = new HashSet<int>();
             while (offset < args.Length && args[offset] == "--forward")
             {
@@ -96,11 +107,14 @@ try
         return 2;
     }
 
-    return HostBoot.Run(artifactDirectory, interactive, mountOptions, message =>
+    string? rootfsImage = null;
+    if (debian)
     {
-        Console.Error.WriteLine($"[host] {message}");
-        Console.Error.Flush();
-    }, enableNetwork: enableNetwork, forwardOptions: forwards);
+        HostBoot.CheckPrepared(artifactDirectory);
+        rootfsImage = await DebianRootfs.ResolveAsync(artifactDirectory, imagePath, Report, CancellationToken.None);
+    }
+    return HostBoot.Run(artifactDirectory, interactive, mountOptions, Report,
+        enableNetwork: enableNetwork, forwardOptions: forwards, rootfsImage: rootfsImage);
 }
 catch (FileNotFoundException ex)
 {
@@ -145,4 +159,10 @@ static int UsageError()
 {
     Console.Error.WriteLine(Usage);
     return 2;
+}
+
+static void Report(string message)
+{
+    Console.Error.WriteLine($"[host] {message}");
+    Console.Error.Flush();
 }

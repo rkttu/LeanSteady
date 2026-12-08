@@ -8,7 +8,7 @@ namespace Unkernel.Sdk;
 /// <summary>Prepares the portable Wasm kernel and initramfs used by the SDK.</summary>
 public static class UnkernelBundle
 {
-    private const string Release = "v0.3.0-261202-b033dc7";
+    internal const string Release = "v0.3.0-261202-b033dc7";
     private const string Revision = "b033dc7b5026b31c3eb8491ccb36559e5f2fc306";
     private const string UpstreamKernel = "unkernel-up.wasm";
     private const string KernelHash = "99e7672c4a0e9f8682cccc1b8867577b08c77b550d63d4e2866ad32021e8082a";
@@ -56,7 +56,7 @@ public static class UnkernelBundle
             string toolchain = Path.Combine(stage.FullName, "binaryen.tgz");
             report?.Invoke($"Downloading unkernel {Release} and Binaryen {BinaryenVersion}.");
             await Task.WhenAll(
-                DownloadAsync($"https://github.com/pithings/unkernel/releases/download/{Release}/{UpstreamKernel}",
+                DownloadAsync(ReleaseAsset(UpstreamKernel),
                     source, KernelHash, cancellationToken),
                 DownloadAsync($"https://registry.npmjs.org/binaryen/-/binaryen-{BinaryenVersion}.tgz",
                     toolchain, BinaryenHash, cancellationToken, sha512: true)).ConfigureAwait(false);
@@ -177,6 +177,9 @@ public static class UnkernelBundle
         }
     }
 
+    internal static string ReleaseAsset(string fileName) =>
+        $"https://github.com/pithings/unkernel/releases/download/{Release}/{fileName}";
+
     internal static async Task DownloadAsync(string url, string path, string expectedHash, CancellationToken cancellationToken,
         bool sha512 = false)
     {
@@ -194,7 +197,7 @@ public static class UnkernelBundle
         }
     }
 
-    private static async Task<string> HashAsync(string path, bool sha512, CancellationToken cancellationToken)
+    internal static async Task<string> HashAsync(string path, bool sha512, CancellationToken cancellationToken)
     {
         using var file = File.OpenRead(path);
         byte[] hash = sha512

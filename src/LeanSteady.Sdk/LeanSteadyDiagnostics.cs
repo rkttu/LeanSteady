@@ -76,7 +76,8 @@ public static class LeanSteadyDiagnostics
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var ready = new SignalingOutput();
         await using var forwarding = linux.ForwardTcp(guestPort);
-        Task<int> server = linux.RunAsync("/bin/sh", ["-c", script], standardOutput: ready, cancellationToken: stop.Token);
+        Task<int> server = linux.RunAsync("/bin/sh", ["-c", script.ReplaceLineEndings("\n")],
+            standardOutput: ready, cancellationToken: stop.Token);
         try
         {
             if (await Task.WhenAny(ready.FirstWrite, server).WaitAsync(cancellationToken).ConfigureAwait(false) == server)

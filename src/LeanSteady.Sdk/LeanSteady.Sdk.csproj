@@ -24,6 +24,6 @@
     <None Include="../../LICENSES/GPL-3.0-only.txt;../../LICENSES/LGPL-3.0-only.txt;../../LICENSES/MIT.txt"
           Link="licenses/%(Filename)%(Extension)" Pack="true" PackagePath="licenses/"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../../README.md;../../README.ko.md" Pack="true" PackagePath="/" />
+    <None Include="../../README.md;../../README.ko.md;../../FAQ.md;../../FAQ.ko.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

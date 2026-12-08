@@ -1,8 +1,10 @@
 # LeanSteady
 
-[한국어](README.ko.md)
+[한국어](README.ko.md) | [FAQ](FAQ.md)
 
 Boot Linux distributions in WebAssembly from the `leansteady` CLI or `LeanSteady.Sdk`. LeanSteady uses .NET 10, Wasmtime 50.0.1 and unkernel `v0.3.0-261202-b033dc7`. It boots the bundled AArch64 BusyBox environment and can import a Debian ARM64 root filesystem. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
+
+**Active development.** APIs, CLI options and implementation details may change without notice.
 
 Build both projects with `dotnet build src/LeanSteady.slnx`. The solution contains the `LeanSteady.Cli` and `LeanSteady.Sdk` projects. Run `dotnet run --project src/LeanSteady.Cli -- --help` from the checkout or use the built `leansteady` executable (`leansteady.exe` on Windows).
 
@@ -41,7 +43,7 @@ The `LeanSteady kernel bundle` workflow runs on `v*` tags and supports manual ru
 
 The source archive contains the Linux base tree, unkernel patches and build scripts, BusyBox and its Alpine build inputs, the guest tools and driver inputs, and the matched LeanSteady source. Its `SOURCE-MANIFEST.json` records the binary ZIP's digest and the source inputs. Once verification passes, the tag run attaches all four files to the same release and creates a draft if needed. Manual branch runs retain them as workflow artifacts. [Source packaging](.github/scripts/kernel_sources.py), [Upstream notices](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/THIRD-PARTY.md), [GitHub release management](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
 
-On December 8, 2026, GitHub Actions passed the build and CLI/SDK verification on Ubuntu x64 and Windows x64. The tag run attached the ZIP, the source archive and both SHA-256 files to a verification release draft. All four files were downloaded from the draft and matched GitHub's asset digests. The source verifier also confirmed that the downloaded source archive corresponds to the downloaded kernel ZIP. The run used the pinned upstream Wasm release. [Successful Actions run](https://github.com/rkttu/LeanSteady/actions/runs/48069261375), [Verification release draft](https://github.com/rkttu/LeanSteady/releases/tag/untagged-bcc3e793cc5cf3c6a9a7)
+On December 8, 2026, GitHub Actions built the kernel bundle on Ubuntu x64 and passed CLI and SDK verification on Ubuntu x64 and Windows x64. The tag run attached the ZIP, the source archive and both SHA-256 files to a verification release draft. All four files were downloaded from the draft and matched GitHub's asset digests. The source verifier also confirmed that the downloaded source archive corresponds to the downloaded kernel ZIP. The run used the pinned upstream Wasm release. [Successful Actions run](https://github.com/rkttu/LeanSteady/actions/runs/48069261375), [Verification release draft](https://github.com/rkttu/LeanSteady/releases/tag/untagged-bcc3e793cc5cf3c6a9a7)
 
 ## Manual bundle builds through the SDK
 
@@ -91,17 +93,17 @@ With the existing kernel bundle prepared, start a Debian login shell with `--deb
 dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --debian
 ```
 
-The host downloads the matching unkernel release's Debian 13.7 ARM64 image, checks its SHA-256 and reuses it under `distros/<unkernel-release>/debian.erofs` in the artifact directory. Use `--debian --image <path>` to supply a compatible ARM64 Debian EROFS or ext4 image with unkernel's boot files and the `kwroot` volume label. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [unkernel disks](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/6.disks.md)
+The host downloads the matching unkernel release's Debian 13.7 ARM64 image, checks its SHA-256 and reuses it under `distros/<unkernel-release>/debian.erofs` in the artifact directory. Use `--interactive --rootfs <path>` to boot a local image. The CLI also accepts the existing `--interactive --debian --image <path>` form. Supported disk images contain an ARM64 Debian root filesystem with unkernel's boot files and use EROFS or ext4 with the `kwroot` volume label. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [unkernel disks](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/6.disks.md)
 
 At the shell, try `cat /etc/os-release` and `dpkg --print-architecture`. Debian starts a new login shell after `exit`. Use `sudo /usr/local/sbin/poweroff` to shut down the guest. The `--network`, `--forward` and `--mount` options also work after `--debian`. Host directory mounts are available after the `Debian host mounts are ready.` message.
 
-## Running Debian commands from the SDK
+## Booting a root filesystem from the SDK
 
-`BootDebianAsync` waits for Debian's command service and returns an `LeanSteadySession`. Omit `imagePath` to use the same image cache as the host. [SDK boot API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
+`BootRootfsAsync` boots from a root filesystem image or archive, waits for the guest command service and returns a `LeanSteadySession`. It replaces `BootDebianAsync`. The current implementation supports Debian ARM64 root filesystems. Omitting `imagePath` selects the cached upstream Debian image used by the CLI's `--debian` option. [SDK boot API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
 
 ```csharp
 await using var kernel = await LeanSteadyKernel.CompileAsync(".artifacts");
-await using var linux = await kernel.BootDebianAsync();
+await using var linux = await kernel.BootRootfsAsync();
 await linux.ReadFileAsync("/etc/os-release", Console.OpenStandardOutput());
 ```
 
@@ -114,10 +116,10 @@ Run `dotnet run --file samples/DebianDemo.cs -c Release` from the repository roo
 The Host and SDK accept Debian ARM64 root filesystems as `.tar`, `.tar.gz`, `.tgz` or gzip tar `.wsl` archives. Use an archive whose root contains the Linux filesystem paths such as `etc`, `usr` and `bin/sh`. With the kernel bundle prepared, pass the archive to the Host. [Debian WSL distribution files](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172)
 
 ```powershell
-dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --debian --image ./debian-arm64-rootfs.tar
+dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --rootfs ./debian-arm64-rootfs.tar
 ```
 
-From the SDK, use `await kernel.BootDebianAsync(imagePath: "./debian-arm64-rootfs.tar")`. Linux extracts the tar into memory and restores numeric ownership, mode bits, modification times, symbolic links and hard links. Compressed inputs use a temporary tar file on the host. Both guest filesystem changes and the temporary tar are discarded when the session ends. Use a disk-backed EROFS or ext4 image for large root filesystems. [SDK boot API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
+From the SDK, use `await kernel.BootRootfsAsync(imagePath: "./debian-arm64-rootfs.tar")`. Linux extracts the tar into memory and restores numeric ownership, mode bits, modification times, symbolic links and hard links. Compressed inputs use a temporary tar file on the host. Both guest filesystem changes and the temporary tar are discarded when the session ends. Use a disk-backed EROFS or ext4 image for large root filesystems. [SDK boot API](src/LeanSteady.Sdk/LeanSteadyKernel.cs), [FAQ on root filesystem imports](FAQ.md#root-filesystem-imports-and-session-lifetime)
 
 For archive boots, unkernel starts the login shell and SDK command service. Enter `exit` in the Host console to shut down the guest. The `--network`, `--forward` and `--mount` options also work with archive boots.
 

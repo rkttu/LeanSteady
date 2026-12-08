@@ -74,15 +74,15 @@ public sealed class LeanSteadyKernel : IAsyncDisposable
         CancellationToken cancellationToken = default) =>
         BootCoreAsync(enableNetwork, console, startupTimeout ?? TimeSpan.FromSeconds(30), null, cancellationToken);
 
-    /// <summary>Boots Debian and waits until its command service is ready.</summary>
+    /// <summary>Boots Linux from a root filesystem image or archive and waits for the guest command service.</summary>
     /// <param name="imagePath">Path to a Debian ARM64 rootfs archive (.tar, .tar.gz, .tgz, .wsl) or a compatible unkernel EROFS or ext4 image labelled kwroot.
-    /// Null downloads and caches the pinned upstream image.</param>
+    /// Null downloads and caches the pinned upstream Debian image.</param>
     /// <param name="enableNetwork">Connects kwnet to host sockets. Requires Node.js 24 or later on PATH.</param>
     /// <param name="console">Receives Linux console bytes on the guest thread. The caller owns the stream.</param>
     /// <param name="startupTimeout">Time allowed for guest boot and readiness after resolving the image or inspecting the archive. Defaults to 60 seconds.</param>
     /// <param name="cancellationToken">Cancels the download or startup. After startup the returned session owns its lifetime.</param>
     /// <remarks>The image is read-only. Guest root filesystem changes stay in memory for the session.</remarks>
-    public async Task<LeanSteadySession> BootDebianAsync(string? imagePath = null, bool enableNetwork = false,
+    public async Task<LeanSteadySession> BootRootfsAsync(string? imagePath = null, bool enableNetwork = false,
         Stream? console = null, TimeSpan? startupTimeout = null,
         CancellationToken cancellationToken = default)
     {

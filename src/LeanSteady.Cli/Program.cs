@@ -5,7 +5,7 @@ using LeanSteady.Sdk;
 using Wasmtime;
 
 const string Usage = """
-    Usage: leansteady [--interactive [--debian [--image image-or-tar]] [--network] [--forward host-port:guest-port]... [--mount host-directory [--at guest-directory] [--read-only]]...] [artifact-directory]
+    Usage: leansteady [--interactive [--rootfs image-or-tar | --debian [--image image-or-tar]] [--network] [--forward host-port:guest-port]... [--mount host-directory [--at guest-directory] [--read-only]]...] [artifact-directory]
            leansteady --prepare artifact-directory [bundle.zip]
            leansteady --ssh public-key-file [--port host-port] [--network] [artifact-directory]
            leansteady --test [artifact-directory]
@@ -67,10 +67,10 @@ try
         try
         {
             offset = debian ? 2 : 1;
-            if (debian && offset < args.Length && args[offset] == "--image")
+            if (offset < args.Length && args[offset] == (debian ? "--image" : "--rootfs"))
             {
                 if (offset + 1 >= args.Length || args[offset + 1].StartsWith("--", StringComparison.Ordinal))
-                    throw new ArgumentException("--image requires a Debian rootfs image or tar archive path.");
+                    throw new ArgumentException($"{args[offset]} requires a root filesystem image or tar archive path.");
                 imagePath = args[offset + 1];
                 offset += 2;
             }
@@ -107,8 +107,9 @@ try
         return 2;
     }
 
-    if (debian) HostBoot.CheckPrepared(artifactDirectory);
-    using var rootfs = debian
+    bool useRootfs = debian || imagePath is not null;
+    if (useRootfs) HostBoot.CheckPrepared(artifactDirectory);
+    using var rootfs = useRootfs
         ? await DebianRootfs.ResolveAsync(artifactDirectory, imagePath, Report, CancellationToken.None) : null;
     return HostBoot.Run(artifactDirectory, interactive, mountOptions, Report,
         enableNetwork: enableNetwork, forwardOptions: forwards, rootfs: rootfs);

@@ -11,7 +11,7 @@ string? image = args.Length > 1 ? args[1] : null;
 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 using var console = Console.OpenStandardError();
 await using var kernel = await LeanSteadyKernel.CompileAsync(artifacts, Console.Error.WriteLine, timeout.Token);
-await using var linux = await kernel.BootDebianAsync(image, console: console, cancellationToken: timeout.Token);
+await using var linux = await kernel.BootRootfsAsync(image, console: console, cancellationToken: timeout.Token);
 
 using var release = new MemoryStream();
 await linux.ReadFileAsync("/etc/os-release", release, timeout.Token);

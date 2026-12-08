@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -28,12 +28,22 @@ jobs:
           node-version: '24'
       - name: Prepare release ZIP and checksum
         run: dotnet run --project src/LeanSteady.Cli -c Release -p:RestoreLockedMode=true -- --prepare .artifacts/kernel-build release/leansteady-kernel.zip
+      - name: Package matching kernel and initramfs sources
+        run: python3 .github/scripts/kernel_sources.py build release/leansteady-kernel.zip release/leansteady-kernel-sources.tar.gz
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: leansteady-kernel
           path: |
             release/leansteady-kernel.zip
             release/leansteady-kernel.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: leansteady-kernel-sources
+          path: |
+            release/leansteady-kernel-sources.tar.gz
+            release/leansteady-kernel-sources.tar.gz.sha256
           if-no-files-found: error
           compression-level: 0
 
@@ -59,6 +69,14 @@ jobs:
         with:
           name: leansteady-kernel
           path: release
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        if: runner.os == 'Linux'
+        with:
+          name: leansteady-kernel-sources
+          path: release
+      - name: Verify the source archive against the kernel ZIP
+        if: runner.os == 'Linux'
+        run: python3 .github/scripts/kernel_sources.py verify release/leansteady-kernel.zip release/leansteady-kernel-sources.tar.gz
       - name: Verify and unpack the release ZIP
         shell: pwsh
         run: |
@@ -78,7 +96,7 @@ jobs:
     needs: verify
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
@@ -86,24 +104,37 @@ jobs:
         with:
           name: leansteady-kernel
           path: release
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: leansteady-kernel-sources
+          path: release
       - name: Attach the verified files to the tag's release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
-          files=(release/leansteady-kernel.zip release/leansteady-kernel.zip.sha256)
+          files=(
+            release/leansteady-kernel-sources.tar.gz
+            release/leansteady-kernel-sources.tar.gz.sha256
+            release/leansteady-kernel.zip
+            release/leansteady-kernel.zip.sha256
+          )
           if ! release=$(gh release view "$GITHUB_REF_NAME" --json assets); then
             gh release create "$GITHUB_REF_NAME" "${files[@]}" --draft --verify-tag --generate-notes
             exit
           fi
 
+          pending=()
           for file in "${files[@]}"; do
             name=$(basename "$file")
             if jq -e --arg name "$name" '.assets | any(.name == $name)' <<< "$release" > /dev/null; then
               gh release download "$GITHUB_REF_NAME" --pattern "$name" --output "$RUNNER_TEMP/$name"
               cmp "$file" "$RUNNER_TEMP/$name"
             else
-              gh release upload "$GITHUB_REF_NAME" "$file"
+              pending+=("$file")
             fi
+          done
+          for file in "${pending[@]}"; do
+            gh release upload "$GITHUB_REF_NAME" "$file"
           done

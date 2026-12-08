@@ -1,12 +1,12 @@
 using System.Text;
-using Unkernel.Sdk;
+using LeanSteady.Sdk;
 using Wasmtime;
 
 internal static class HostBoot
 {
     private const string GuestScript = "set -e; /bin/mount -t proc proc /proc; test -r /proc/version; " +
         "/bin/uname -sr; /bin/uname -m; /bin/sleep 0.02 & wait $!; " +
-        "echo WASMTIME_UNKERNEL_OK; exec /bin/poweroff -f";
+        "echo LEANSTEADY_BOOT_OK; exec /bin/poweroff -f";
     private const string ShellSetup = "set -e; /bin/mount -t proc proc /proc; /bin/mount -t devtmpfs devtmpfs /dev; " +
         "export TERM=xterm; test -c /dev/hvc0; ";
     private const string ShellScript = "/bin/setsid -c /bin/sh -i </dev/hvc0 >/dev/hvc0 2>&1 || :; exec /bin/poweroff -f";
@@ -16,7 +16,7 @@ internal static class HostBoot
         if (!File.Exists(KernelBoot.KernelPath(artifactDirectory)) ||
             !File.Exists(Path.Combine(artifactDirectory, "boot", "initrd")))
         {
-            throw new FileNotFoundException($"Run Unkernel.Host --prepare \"{artifactDirectory}\" to prepare the kernel and initramfs.");
+            throw new FileNotFoundException($"Run leansteady --prepare \"{artifactDirectory}\" to prepare the kernel and initramfs.");
         }
     }
 
@@ -54,7 +54,7 @@ internal static class HostBoot
         using var module = KernelBoot.LoadKernel(engine, KernelBoot.KernelPath(artifactDirectory), report);
         using var timeout = interactive ? new CancellationTokenSource() : new CancellationTokenSource(TimeSpan.FromSeconds(30));
         using var control = forwardTcp || debian ? new GuestControl() : null;
-        var forwards = new List<UnkernelTcpForward>();
+        var forwards = new List<LeanSteadyTcpForward>();
         Task? configureDebian = null;
         try
         {
@@ -62,7 +62,7 @@ internal static class HostBoot
             {
                 foreach (var (hostPort, guestPort) in forwardOptions)
                 {
-                    var forward = new UnkernelTcpForward(control!, guestPort, hostPort, timeout.Token, report);
+                    var forward = new LeanSteadyTcpForward(control!, guestPort, hostPort, timeout.Token, report);
                     forwards.Add(forward);
                     report($"Forwarding TCP 127.0.0.1:{forward.HostPort} to guest 127.0.0.1:{guestPort}.");
                 }

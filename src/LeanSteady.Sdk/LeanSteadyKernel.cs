@@ -1,19 +1,19 @@
 using Wasmtime;
 
-namespace Unkernel.Sdk;
+namespace LeanSteady.Sdk;
 
 /// <summary>A Wasmtime-compiled kernel that can boot successive Linux sessions.</summary>
-public sealed class UnkernelKernel : IAsyncDisposable
+public sealed class LeanSteadyKernel : IAsyncDisposable
 {
     private readonly Engine _engine;
     private readonly Module _module;
     private readonly string _bootDirectory;
     private readonly Action<string> _report;
     private readonly object _gate = new();
-    private UnkernelSession? _active;
+    private LeanSteadySession? _active;
     private Task? _disposal;
 
-    private UnkernelKernel(Engine engine, Module module, string bootDirectory, Action<string> report)
+    private LeanSteadyKernel(Engine engine, Module module, string bootDirectory, Action<string> report)
     {
         _engine = engine;
         _module = module;
@@ -23,7 +23,7 @@ public sealed class UnkernelKernel : IAsyncDisposable
 
     /// <summary>Compiles or loads the prepared kernel and populates the host's Wasmtime disk cache when available.</summary>
     /// <remarks>Cancellation takes effect before or after the native compilation call.</remarks>
-    public static Task<UnkernelKernel> CompileAsync(string artifactDirectory, Action<string>? report = null,
+    public static Task<LeanSteadyKernel> CompileAsync(string artifactDirectory, Action<string>? report = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(artifactDirectory);
@@ -32,7 +32,7 @@ public sealed class UnkernelKernel : IAsyncDisposable
         string bootDirectory = Path.Combine(directory, "boot");
         if (!File.Exists(kernelPath) || !File.Exists(Path.Combine(bootDirectory, "initrd")))
         {
-            throw new FileNotFoundException($"No prepared kernel and initramfs in '{directory}'. Run Unkernel.Host --prepare or call UnkernelBundle.BuildAsync.");
+            throw new FileNotFoundException($"No prepared kernel and initramfs in '{directory}'. Run leansteady --prepare or call LeanSteadyBundle.BuildAsync.");
         }
 
         report ??= _ => { };
@@ -47,7 +47,7 @@ public sealed class UnkernelKernel : IAsyncDisposable
                     module.Dispose();
                     cancellationToken.ThrowIfCancellationRequested();
                 }
-                return new UnkernelKernel(engine, module, bootDirectory, report);
+                return new LeanSteadyKernel(engine, module, bootDirectory, report);
             }
             catch
             {
@@ -61,7 +61,7 @@ public sealed class UnkernelKernel : IAsyncDisposable
     /// <param name="console">Receives Linux console bytes on the guest thread. The caller owns the stream.</param>
     /// <param name="startupTimeout">Time allowed for boot and the readiness check. Defaults to 30 seconds.</param>
     /// <param name="cancellationToken">Cancels startup. After startup the returned session owns its lifetime.</param>
-    public Task<UnkernelSession> BootAsync(Stream? console = null, TimeSpan? startupTimeout = null,
+    public Task<LeanSteadySession> BootAsync(Stream? console = null, TimeSpan? startupTimeout = null,
         CancellationToken cancellationToken = default) =>
         BootAsync(enableNetwork: false, console, startupTimeout, cancellationToken);
 
@@ -70,7 +70,7 @@ public sealed class UnkernelKernel : IAsyncDisposable
     /// <param name="console">Receives Linux console bytes on the guest thread. The caller owns the stream.</param>
     /// <param name="startupTimeout">Time allowed for boot and the readiness check. Defaults to 30 seconds.</param>
     /// <param name="cancellationToken">Cancels startup. After startup the returned session owns its lifetime.</param>
-    public Task<UnkernelSession> BootAsync(bool enableNetwork, Stream? console = null, TimeSpan? startupTimeout = null,
+    public Task<LeanSteadySession> BootAsync(bool enableNetwork, Stream? console = null, TimeSpan? startupTimeout = null,
         CancellationToken cancellationToken = default) =>
         BootCoreAsync(enableNetwork, console, startupTimeout ?? TimeSpan.FromSeconds(30), null, cancellationToken);
 
@@ -82,7 +82,7 @@ public sealed class UnkernelKernel : IAsyncDisposable
     /// <param name="startupTimeout">Time allowed for guest boot and readiness after resolving the image or inspecting the archive. Defaults to 60 seconds.</param>
     /// <param name="cancellationToken">Cancels the download or startup. After startup the returned session owns its lifetime.</param>
     /// <remarks>The image is read-only. Guest root filesystem changes stay in memory for the session.</remarks>
-    public async Task<UnkernelSession> BootDebianAsync(string? imagePath = null, bool enableNetwork = false,
+    public async Task<LeanSteadySession> BootDebianAsync(string? imagePath = null, bool enableNetwork = false,
         Stream? console = null, TimeSpan? startupTimeout = null,
         CancellationToken cancellationToken = default)
     {
@@ -101,18 +101,18 @@ public sealed class UnkernelKernel : IAsyncDisposable
         }
     }
 
-    private async Task<UnkernelSession> BootCoreAsync(bool enableNetwork, Stream? console, TimeSpan startupTimeout,
+    private async Task<LeanSteadySession> BootCoreAsync(bool enableNetwork, Stream? console, TimeSpan startupTimeout,
         DebianRootfs? rootfs, CancellationToken cancellationToken)
     {
         if (console is { CanWrite: false }) throw new ArgumentException("The stream must be writable.", nameof(console));
         cancellationToken.ThrowIfCancellationRequested();
         using var timeout = new CancellationTokenSource(startupTimeout);
         using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-        UnkernelSession session;
+        LeanSteadySession session;
         lock (_gate)
         {
             CheckAvailable();
-            _active = session = new UnkernelSession(_engine, _module, _bootDirectory, console, _report, enableNetwork, rootfs);
+            _active = session = new LeanSteadySession(_engine, _module, _bootDirectory, console, _report, enableNetwork, rootfs);
         }
 
         try
@@ -150,7 +150,7 @@ public sealed class UnkernelKernel : IAsyncDisposable
         }
     }
 
-    private async Task DisposeCoreAsync(UnkernelSession? session)
+    private async Task DisposeCoreAsync(LeanSteadySession? session)
     {
         try
         {

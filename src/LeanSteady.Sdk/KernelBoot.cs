@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Wasmtime;
 
-namespace Unkernel.Sdk;
+namespace LeanSteady.Sdk;
 
 internal static class KernelBoot
 {

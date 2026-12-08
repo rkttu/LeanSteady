@@ -1,4 +1,4 @@
-name: Kernel bundle
+name: LeanSteady kernel bundle
 
 on:
   push:
@@ -27,13 +27,13 @@ jobs:
         with:
           node-version: '24'
       - name: Prepare release ZIP and checksum
-        run: dotnet run --project src/Unkernel.Host -c Release -p:RestoreLockedMode=true -- --prepare .artifacts/kernel-build release/unkernel-kernel.zip
+        run: dotnet run --project src/LeanSteady.Cli -c Release -p:RestoreLockedMode=true -- --prepare .artifacts/kernel-build release/leansteady-kernel.zip
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: unkernel-kernel
+          name: leansteady-kernel
           path: |
-            release/unkernel-kernel.zip
-            release/unkernel-kernel.zip.sha256
+            release/leansteady-kernel.zip
+            release/leansteady-kernel.zip.sha256
           if-no-files-found: error
           compression-level: 0
 
@@ -57,22 +57,22 @@ jobs:
           node-version: '24'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: unkernel-kernel
+          name: leansteady-kernel
           path: release
       - name: Verify and unpack the release ZIP
         shell: pwsh
         run: |
-          $file = 'release/unkernel-kernel.zip'
+          $file = 'release/leansteady-kernel.zip'
           $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
           $expected = (Get-Content -LiteralPath "$file.sha256" -Raw).Trim()
-          if ($expected -cne "$actual  unkernel-kernel.zip") {
+          if ($expected -cne "$actual  leansteady-kernel.zip") {
               throw 'Release bundle checksum mismatch.'
           }
           Expand-Archive -LiteralPath $file -DestinationPath .artifacts/verified-bundle
       - name: Restore locked dependencies
-        run: dotnet restore src/Unkernel.slnx --locked-mode
+        run: dotnet restore src/LeanSteady.slnx --locked-mode
       - name: Verify the CLI and SDK against the release files
-        run: dotnet run --project src/Unkernel.Host -c Release --no-restore -- --verify --skip-prepare .artifacts/verified-bundle
+        run: dotnet run --project src/LeanSteady.Cli -c Release --no-restore -- --verify --skip-prepare .artifacts/verified-bundle
 
   attach-release-assets:
     needs: verify
@@ -84,7 +84,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: unkernel-kernel
+          name: leansteady-kernel
           path: release
       - name: Attach the verified files to the tag's release
         env:
@@ -92,7 +92,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
-          files=(release/unkernel-kernel.zip release/unkernel-kernel.zip.sha256)
+          files=(release/leansteady-kernel.zip release/leansteady-kernel.zip.sha256)
           if ! release=$(gh release view "$GITHUB_REF_NAME" --json assets); then
             gh release create "$GITHUB_REF_NAME" "${files[@]}" --draft --verify-tag --generate-notes
             exit

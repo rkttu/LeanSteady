@@ -1,5 +1,5 @@
 {
-  "name": "unkernel-host-verification",
+  "name": "leansteady-verification",
   "private": true,
   "dependencies": {
     "node-pty": "1.1.0"

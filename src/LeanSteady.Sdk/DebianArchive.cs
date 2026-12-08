@@ -1,7 +1,7 @@
 using System.Formats.Tar;
 using System.IO.Compression;
 
-namespace Unkernel.Sdk;
+namespace LeanSteady.Sdk;
 
 internal sealed record DebianArchive(string? ExpandedPath, int FilesystemMiB, int MemoryMiB) : IDisposable
 {

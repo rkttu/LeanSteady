@@ -1,19 +1,19 @@
-# Hosting unkernel in .NET with Wasmtime
+# LeanSteady
 
 [한국어](README.ko.md)
 
-The `Unkernel.Sdk` library and `Unkernel.Host` CLI boot unkernel `v0.3.0-261202-b033dc7`, the latest stable GitHub release verified on December 7, 2026. They use .NET 10 and Wasmtime 50.0.1 to run Linux and AArch64 BusyBox from the release's bundled initramfs. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
+Boot Linux distributions in WebAssembly from the `leansteady` CLI or `LeanSteady.Sdk`. LeanSteady uses .NET 10, Wasmtime 50.0.1 and unkernel `v0.3.0-261202-b033dc7`. It boots the bundled AArch64 BusyBox environment and can import a Debian ARM64 root filesystem. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
 
-Build both projects with `dotnet build src/Unkernel.slnx`. The solution contains the CLI in `src/Unkernel.Host` and the library in `src/Unkernel.Sdk`.
+Build both projects with `dotnet build src/LeanSteady.slnx`. The solution contains the `LeanSteady.Cli` and `LeanSteady.Sdk` projects. Run `dotnet run --project src/LeanSteady.Cli -- --help` from the checkout or use the built `leansteady` executable (`leansteady.exe` on Windows).
 
 ## Linux sessions from a .NET application
 
-Prepare the boot files with `Unkernel.Host --prepare .artifacts` or `UnkernelBundle.BuildAsync`, then reference `src/Unkernel.Sdk/Unkernel.Sdk.csproj` from a .NET 10 project. To build a local NuGet package, run `dotnet pack src/Unkernel.Sdk -c Release`. The example compiles the kernel, boots Linux, writes a guest file and pipes it through a Linux command. [unkernel program and pipe API](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/2.programs.md)
+Prepare the boot files with `leansteady --prepare .artifacts` or `LeanSteadyBundle.BuildAsync`, then reference `src/LeanSteady.Sdk/LeanSteady.Sdk.csproj` from a .NET 10 project. To build a local NuGet package, run `dotnet pack src/LeanSteady.Sdk -c Release`. The example compiles the kernel, boots Linux, writes a guest file and pipes it through a Linux command. [unkernel program and pipe API](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/2.programs.md)
 
 ```csharp
-using Unkernel.Sdk;
+using LeanSteady.Sdk;
 
-await using var kernel = await UnkernelKernel.CompileAsync(".artifacts", Console.Error.WriteLine);
+await using var kernel = await LeanSteadyKernel.CompileAsync(".artifacts", Console.Error.WriteLine);
 await using var linux = await kernel.BootAsync(console: Console.OpenStandardError());
 
 using var input = new MemoryStream("Hello from .NET\n"u8.ToArray());
@@ -37,33 +37,33 @@ Distribute the prepared `unkernel-asyncify.wasm` and `boot/initrd` together. The
 
 ## Verified kernel bundles in GitHub Releases
 
-The `Kernel bundle` workflow runs on `v*` tags and supports manual runs from the Actions tab. It builds `unkernel-kernel.zip` once. Windows x64 and Linux x64 each download that ZIP, check its SHA-256 and run the CLI and SDK verification against the extracted files. After both jobs pass, a tag run attaches the ZIP and checksum to the tag's release. It creates a draft if the release does not exist. Manual branch runs leave the bundle in the workflow artifacts for inspection. Review the kernel and initramfs license notices and source availability before publishing a draft. The ZIP includes the upstream notices and source revision. [Workflow](.github/workflows/kernel-bundle.yml), [GitHub release management](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository), [Upstream notices](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/THIRD-PARTY.md)
+The `LeanSteady kernel bundle` workflow runs on `v*` tags and supports manual runs from the Actions tab. It builds `leansteady-kernel.zip` once. Windows x64 and Linux x64 each download that ZIP, check its SHA-256 and run the CLI and SDK verification against the extracted files. After both jobs pass, a tag run attaches the ZIP and checksum to the tag's release. It creates a draft if the release does not exist. Manual branch runs leave the bundle in the workflow artifacts for inspection. Review the kernel and initramfs license notices and source availability before publishing a draft. The ZIP includes the upstream notices and source revision. [Workflow](.github/workflows/kernel-bundle.yml), [GitHub release management](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository), [Upstream notices](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/THIRD-PARTY.md)
 
-Local verification covered ZIP checksum validation and the extracted files on Windows x64 and WSL Ubuntu x64. A separate .NET app restored the local NuGet package and generated a ZIP and checksum through `UnkernelBundle.BuildAsync`. The workflow passed `actionlint`. Tests with a mocked GitHub CLI covered draft creation, matching assets on a rerun, resuming a partial upload and preserving existing assets when their contents differ. The GitHub-hosted workflow and release attachment remain unverified because the local repository has no GitHub remote. [Workflow](.github/workflows/kernel-bundle.yml)
+Local verification covered ZIP checksum validation and the extracted files on Windows x64 and WSL Ubuntu x64. A separate .NET app restored the local NuGet package and generated a ZIP and checksum through `LeanSteadyBundle.BuildAsync`. The workflow passed `actionlint`. Tests with a mocked GitHub CLI covered draft creation, matching assets on a rerun, resuming a partial upload and preserving existing assets when their contents differ. The GitHub-hosted workflow and release attachment remain unverified because the local repository has no GitHub remote. [Workflow](.github/workflows/kernel-bundle.yml)
 
 ## Manual bundle builds through the SDK
 
 With Node.js 24 or later on PATH, a .NET application can use the workflow's build API to prepare the boot files and optionally create a release ZIP and checksum. The following call writes the prepared files to `.artifacts` and the distribution files to `.artifacts/release/`. [Binaryen 132](https://github.com/WebAssembly/binaryen/tree/version_132)
 
 ```csharp
-using Unkernel.Sdk;
+using LeanSteady.Sdk;
 
-await UnkernelBundle.BuildAsync(".artifacts",
-    archivePath: ".artifacts/release/unkernel-kernel.zip",
+await LeanSteadyBundle.BuildAsync(".artifacts",
+    archivePath: ".artifacts/release/leansteady-kernel.zip",
     report: Console.WriteLine);
 ```
 
-From the repository root, `dotnet run --project src/Unkernel.Host -c Release -- --prepare .artifacts .artifacts/release/unkernel-kernel.zip` invokes the same API. The ZIP path is optional. `--prepare` checks the official `unkernel-up.wasm` SHA-256 and the Binaryen 132.0.0 package SHA-512 before producing the boot files. [Binaryen 132](https://github.com/WebAssembly/binaryen/tree/version_132)
+From the repository root, `dotnet run --project src/LeanSteady.Cli -c Release -- --prepare .artifacts .artifacts/release/leansteady-kernel.zip` invokes the same API. The ZIP path is optional. `--prepare` checks the official `unkernel-up.wasm` SHA-256 and the Binaryen 132.0.0 package SHA-512 before producing the boot files. [Binaryen 132](https://github.com/WebAssembly/binaryen/tree/version_132)
 
 ## Reproducing verification from a fresh checkout
 
 The full check uses the .NET 10 SDK and Node.js 24 or later. Windows uses npm to restore the locked `node-pty` test dependency. Linux and WSL use `script` from util-linux and `stty` from GNU Coreutils. Run the host from the repository root. [node-pty](https://github.com/microsoft/node-pty), [util-linux `script`](https://man7.org/linux/man-pages/man1/script.1.html)
 
 ```powershell
-dotnet run --project src/Unkernel.Host -c Release -- --verify
+dotnet run --project src/LeanSteady.Cli -c Release -- --verify
 ```
 
-`--verify` prepares the kernel, checks unattended boot and drives a BusyBox terminal with four mounts. It calls `UnkernelDiagnostics.VerifyAsync` to check guest file transfers, live duplex pipes, TCP forwarding, cancellation and repeat boots. The command returns a nonzero exit code on failure and writes `boot.log`, `mounts.log` and `sdk.log` under the artifact directory's `verification/` subdirectory. Use `--verify --skip-prepare <artifact-directory>` on an extracted bundle, or `--test <artifact-directory>` for the boot check alone. The built host carries the terminal test resources and can run these commands from outside the checkout. [Host verification](src/Unkernel.Host/Verification/HostVerification.cs)
+`--verify` prepares the kernel, checks unattended boot and drives a BusyBox terminal with four mounts. It calls `LeanSteadyDiagnostics.VerifyAsync` to check guest file transfers, live duplex pipes, TCP forwarding, cancellation and repeat boots. The command returns a nonzero exit code on failure and writes `boot.log`, `mounts.log` and `sdk.log` under the artifact directory's `verification/` subdirectory. Use `--verify --skip-prepare <artifact-directory>` on an extracted bundle, or `--test <artifact-directory>` for the boot check alone. The built host carries the terminal test resources and can run these commands from outside the checkout. [Host verification](src/LeanSteady.Cli/Verification/HostVerification.cs)
 
 With prepared artifacts, run the SDK diagnostics sample from the repository root with `dotnet run --file samples/SdkDemo.cs -c Release`. On Unix, the shebang also supports `./samples/SdkDemo.cs`. Its first argument optionally selects the artifact directory. [SDK sample](samples/SdkDemo.cs), [.NET file-based apps](https://learn.microsoft.com/en-us/dotnet/core/sdk/file-based-apps)
 
@@ -72,7 +72,7 @@ With prepared artifacts, run the SDK diagnostics sample from the repository root
 From a terminal, start the host in interactive mode with the following command. On Unix hosts, the host uses `stty` to set and restore terminal attributes.
 
 ```powershell
-dotnet run -c Release --project src/Unkernel.Host -- --interactive
+dotnet run -c Release --project src/LeanSteady.Cli -- --interactive
 ```
 
 At the BusyBox `~ #` prompt, enter commands such as `uname -m` or `ls /`. `Ctrl+C` interrupts the guest's foreground command. Enter `exit` or press `Ctrl+D` on an empty prompt to power off the guest and return to the host terminal. Interactive mode runs until guest shutdown.
@@ -86,7 +86,7 @@ Wasmtime stores compiled code under `wasmtime-cache/` in the artifact directory 
 With the existing kernel bundle prepared, start a Debian login shell with `--debian`.
 
 ```powershell
-dotnet run --project src/Unkernel.Host -c Release -- --interactive --debian
+dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --debian
 ```
 
 The host downloads the matching unkernel release's Debian 13.7 ARM64 image, checks its SHA-256 and reuses it under `distros/<unkernel-release>/debian.erofs` in the artifact directory. Use `--debian --image <path>` to supply a compatible ARM64 Debian EROFS or ext4 image with unkernel's boot files and the `kwroot` volume label. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [unkernel disks](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/6.disks.md)
@@ -95,15 +95,15 @@ At the shell, try `cat /etc/os-release` and `dpkg --print-architecture`. Debian 
 
 ## Running Debian commands from the SDK
 
-`BootDebianAsync` waits for Debian's command service and returns an `UnkernelSession`. Omit `imagePath` to use the same image cache as the host. [SDK boot API](src/Unkernel.Sdk/UnkernelKernel.cs)
+`BootDebianAsync` waits for Debian's command service and returns an `LeanSteadySession`. Omit `imagePath` to use the same image cache as the host. [SDK boot API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
 
 ```csharp
-await using var kernel = await UnkernelKernel.CompileAsync(".artifacts");
+await using var kernel = await LeanSteadyKernel.CompileAsync(".artifacts");
 await using var linux = await kernel.BootDebianAsync();
 await linux.ReadFileAsync("/etc/os-release", Console.OpenStandardOutput());
 ```
 
-Debian sessions support `RunAsync`, `ReadFileAsync`, `WriteFileAsync` and `ForwardTcp`. Debian gets 512 MiB of guest memory. The VM opens the base image read-only and keeps root filesystem changes in memory for the session. `StartSshAsync` provisions the BusyBox guest. For an SSH server you run in Debian, use `ForwardTcp`. [SDK session API](src/Unkernel.Sdk/UnkernelSession.cs)
+Debian sessions support `RunAsync`, `ReadFileAsync`, `WriteFileAsync` and `ForwardTcp`. Debian gets 512 MiB of guest memory. The VM opens the base image read-only and keeps root filesystem changes in memory for the session. `StartSshAsync` provisions the BusyBox guest. For an SSH server you run in Debian, use `ForwardTcp`. [SDK session API](src/LeanSteady.Sdk/LeanSteadySession.cs)
 
 Run `dotnet run --file samples/DebianDemo.cs -c Release` from the repository root to print the distribution and architecture and round-trip command input. Pass the artifact directory as the first argument and an optional local image as the second. [Debian sample](samples/DebianDemo.cs)
 
@@ -112,16 +112,16 @@ Run `dotnet run --file samples/DebianDemo.cs -c Release` from the repository roo
 The Host and SDK accept Debian ARM64 root filesystems as `.tar`, `.tar.gz`, `.tgz` or gzip tar `.wsl` archives. Use an archive whose root contains the Linux filesystem paths such as `etc`, `usr` and `bin/sh`. With the kernel bundle prepared, pass the archive to the Host. [Debian WSL distribution files](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172)
 
 ```powershell
-dotnet run --project src/Unkernel.Host -c Release -- --interactive --debian --image ./debian-arm64-rootfs.tar
+dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --debian --image ./debian-arm64-rootfs.tar
 ```
 
-From the SDK, use `await kernel.BootDebianAsync(imagePath: "./debian-arm64-rootfs.tar")`. Linux extracts the tar into memory and restores numeric ownership, mode bits, modification times, symbolic links and hard links. Compressed inputs use a temporary tar file on the host. Both guest filesystem changes and the temporary tar are discarded when the session ends. Use a disk-backed EROFS or ext4 image for large root filesystems. [SDK boot API](src/Unkernel.Sdk/UnkernelKernel.cs)
+From the SDK, use `await kernel.BootDebianAsync(imagePath: "./debian-arm64-rootfs.tar")`. Linux extracts the tar into memory and restores numeric ownership, mode bits, modification times, symbolic links and hard links. Compressed inputs use a temporary tar file on the host. Both guest filesystem changes and the temporary tar are discarded when the session ends. Use a disk-backed EROFS or ext4 image for large root filesystems. [SDK boot API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
 
 For archive boots, unkernel starts the login shell and SDK command service. Enter `exit` in the Host console to shut down the guest. The `--network`, `--forward` and `--mount` options also work with archive boots.
 
 ## Guest network access through kwnet
 
-Start the shell with `dotnet run --project src/Unkernel.Host -c Release -- --interactive --network`. In an SDK app, pass `enableNetwork: true` to `BootAsync`. Both commands enable the guest's IPv4 interface and DNS through the upstream unkernel network stack, which uses host TCP and UDP sockets. Network mode requires Node.js 24 or later on PATH. The guest's outbound connections use the host process's network access. [unkernel network backend](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/4.network.md)
+Start the shell with `dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --network`. In an SDK app, pass `enableNetwork: true` to `BootAsync`. Both commands enable the guest's IPv4 interface and DNS through the upstream unkernel network stack, which uses host TCP and UDP sockets. Network mode requires Node.js 24 or later on PATH. The guest's outbound connections use the host process's network access. [unkernel network backend](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/4.network.md)
 
 Run the following command inside BusyBox to print the HTML title returned by Example Domain.
 
@@ -133,7 +133,7 @@ The SDK sample runs the same HTTP request and checks the title. From the reposit
 
 ## TCP port forwarding to a guest server
 
-Start the shell with `dotnet run --project src/Unkernel.Host -c Release -- --interactive --forward 8080:8000`. The host listens on IPv4 loopback at `127.0.0.1:8080` and relays connections to the guest's `127.0.0.1:8000` through vsock. Repeat `--forward` for more ports and use host port `0` to let the OS assign a free port. The host logs each bound port and closes its listeners when Linux exits. Forwarding works with or without outbound networking. [unkernel vsock CONNECT](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/8.vsock.md)
+Start the shell with `dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --forward 8080:8000`. The host listens on IPv4 loopback at `127.0.0.1:8080` and relays connections to the guest's `127.0.0.1:8000` through vsock. Repeat `--forward` for more ports and use host port `0` to let the OS assign a free port. The host logs each bound port and closes its listeners when Linux exits. Forwarding works with or without outbound networking. [unkernel vsock CONNECT](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/8.vsock.md)
 
 Run this HTTP server inside BusyBox, then run `curl http://127.0.0.1:8080/` from a separate host terminal.
 
@@ -142,7 +142,7 @@ busybox nc -lk -s 127.0.0.1 -p 8000 -e /bin/sh -c \
   'while IFS= read -r line && [ "$line" != "$(printf "\r")" ]; do :; done; printf "HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nhello\n"'
 ```
 
-An SDK app can call `await using var forward = linux.ForwardTcp(guestPort: 8000)` and read `forward.HostPort`. The listener handles concurrent connections and preserves TCP half-closes. Disposing the handle or stopping the Linux session closes its listeners and relays. [SDK API](src/Unkernel.Sdk/UnkernelSession.cs)
+An SDK app can call `await using var forward = linux.ForwardTcp(guestPort: 8000)` and read `forward.HostPort`. The listener handles concurrent connections and preserves TCP half-closes. Disposing the handle or stopping the Linux session closes its listeners and relays. [SDK API](src/LeanSteady.Sdk/LeanSteadySession.cs)
 
 ## SSH and SFTP with an OpenSSH public key
 
@@ -150,7 +150,7 @@ Pass an OpenSSH `.pub` file to `--ssh` to start a guest and forward host `127.0.
 
 ```sh
 # Start the guest from the repository root.
-dotnet run --project src/Unkernel.Host -c Release -- --ssh ~/.ssh/id_ed25519.pub --port 2222
+dotnet run --project src/LeanSteady.Cli -c Release -- --ssh ~/.ssh/id_ed25519.pub --port 2222
 
 # In a separate host terminal, set known_hosts to the path printed by the host.
 ssh -p 2222 -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$known_hosts" root@127.0.0.1
@@ -159,14 +159,14 @@ sftp -P 2222 -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes -o "UserKnownHost
 
 The guest grants access to its root account through the supplied public key. SSH and SFTP use vsock forwarding to guest loopback. The first use downloads and verifies Alpine aarch64 OpenSSH and its runtime libraries on the host. Later sessions reuse the verified files in the artifact directory's `ssh-packages/` cache. Add `--network` after `--port` if the guest also needs outbound network access. [Alpine OpenSSH server](https://pkgs.alpinelinux.org/package/v3.24/main/aarch64/openssh-server)
 
-An SDK app can pass the public key text to `await using var ssh = await linux.StartSshAsync(publicKey, hostPort: 2222)` after boot. `ssh.KnownHostsEntry` carries the new server identity, and `ssh.HostPort` reports the port selected when `hostPort` is zero. Disposing `ssh` closes the forward and stops the guest listener. [SDK API](src/Unkernel.Sdk/UnkernelSession.cs)
+An SDK app can pass the public key text to `await using var ssh = await linux.StartSshAsync(publicKey, hostPort: 2222)` after boot. `ssh.KnownHostsEntry` carries the new server identity, and `ssh.HostPort` reports the port selected when `hostPort` is zero. Disposing `ssh` closes the forward and stops the guest listener. [SDK API](src/LeanSteady.Sdk/LeanSteadySession.cs)
 
 ## Host directory mounts and read-only access
 
 Repeat `--mount` once per existing host directory. In the following example BusyBox can read from `/work/input` and write to `/work/output`. Each `--at` and `--read-only` applies to the mount it follows.
 
 ```powershell
-dotnet run -c Release --project src/Unkernel.Host -- --interactive --mount ./samples --at /work/input --read-only --mount ./out --at /work/output
+dotnet run -c Release --project src/LeanSteady.Cli -- --interactive --mount ./samples --at /work/input --read-only --mount ./out --at /work/output
 ```
 
 `--at` defaults to `/mnt/host`. Use a distinct absolute Linux path for each mount. Quote a host or guest path that contains spaces. For nested guest paths, the host mounts the parent first. The mount helper creates any missing mount-point directories in the filesystem that contains the target. In BusyBox, `ls /work/input` lists the input directory, and `printf 'hello\n' > /work/output/guest.txt` writes directly to the host's `out` directory.
@@ -185,7 +185,9 @@ The smoke test passed on Windows x64. The same host DLL also ran the workload an
 
 The mounted-directory checks passed on Windows x64 and Ubuntu x64 under WSL. They covered files created from either side during the session and a 1.25 MiB file round trip.
 
-`Unkernel.Host --verify` passed on Windows x64 and WSL Ubuntu x64. The SDK diagnostics checked a binary guest file round trip of more than 1 MiB, live duplex pipes with separate stderr, exit code 7, command cancellation and a second boot from the compiled kernel. A NuGet consumer published for `win-x64`, `win-arm64`, `linux-x64` and `linux-arm64` with the matching native Wasmtime library. Runtime verification covered both x64 environments. [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
+`leansteady --verify` passed on Windows x64 and WSL Ubuntu x64. The SDK diagnostics checked a binary guest file round trip of more than 1 MiB, live duplex pipes with separate stderr, exit code 7, command cancellation and a second boot from the compiled kernel. A NuGet consumer published for `win-x64`, `win-arm64`, `linux-x64` and `linux-arm64` with the matching native Wasmtime library. Runtime verification covered both x64 environments. [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
+
+The LeanSteady Release build and CLI verification passed on Windows x64 and WSL Ubuntu x64. On Windows, the CLI produced `leansteady-kernel.zip` and its SHA-256 file, and a separate .NET app restored the local `LeanSteady.Sdk` package and booted a Debian `.wsl` archive. On WSL, the file-based samples booted Debian from a `.tar` and fetched an external HTTP response. [Debian SDK sample](samples/DebianDemo.cs), [Network SDK sample](samples/NetworkDemo.cs)
 
 On Windows x64 and WSL Ubuntu x64, read-only and writable mounts ran in the same session. The host rejected changes to a read-only export even when the guest opened a second mount with write access enabled. The WSL test also checked four concurrent mounts, nested paths, parallel transfers and isolated unmounting.
 
@@ -195,7 +197,7 @@ The SDK fetches pinned upstream binaries and the host places prepared files in `
 
 The Debian 13.7 EROFS image booted in the Host login shell and the SDK on Windows x64 and WSL Ubuntu x64. `/etc/os-release` reported `ID=debian`, `dpkg --print-architecture` printed `arm64`, and the SDK round-tripped command input and output. On both hosts, the read-only mount rejected writes and the writable mount delivered a guest-created file. A guest HTTP server responded through the vsock port forward, and the guest shut down with exit code 0. [Debian SDK sample](samples/DebianDemo.cs)
 
-On Windows, the Host reused the verified EROFS image without another download. The SDK read and wrote a file in the Debian root filesystem, checked that a fresh session dropped the changes, and booted BusyBox with the same compiled kernel. The SDK rejected an Alpine image as a Debian boot source. Under WSL, Debian also booted from a local `kwroot` ext4 image and `curl` fetched the Example Domain HTML title. Release builds and `Unkernel.Host --verify --skip-prepare` passed on both hosts. [Debian boot API](src/Unkernel.Sdk/UnkernelKernel.cs)
+On Windows, the Host reused the verified EROFS image without another download. The SDK read and wrote a file in the Debian root filesystem, checked that a fresh session dropped the changes, and booted BusyBox with the same compiled kernel. The SDK rejected an Alpine image as a Debian boot source. Under WSL, Debian also booted from a local `kwroot` ext4 image and `curl` fetched the Example Domain HTML title. Release builds and `leansteady --verify --skip-prepare` passed on both hosts. [Debian boot API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
 
 The Host and SDK booted the official Debian ARM64 `.wsl` archive on Windows x64 and a Debian container's ARM64 `.tar` on WSL Ubuntu x64. Both hosts passed the login shell, command I/O, host mounts and TCP forwarding checks. The tar check confirmed that the import preserved numeric ownership, file and directory mode bits, modification time, symbolic links and hard links, and that a new boot discarded files written by the guest. Under WSL, `wget` fetched the Example Domain HTML title from a tar-booted guest. [Debian WSL distribution files](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172)
 
@@ -213,3 +215,9 @@ Both environments used the same Release host DLL, Wasm kernel and initramfs. Eac
 | WSL Ubuntu x64 | Third | 0.159 s | 0.311 s |
 
 The first run on each platform created cache files, and all six guests exited with code 0. The multi-mount checks passed under WSL. On Windows, the guest also booted and mounted its directory successfully when the host skipped the cache because its path overlapped a writable mount.
+
+## Licensing the CLI, SDK and kernel bundle
+
+The CLI is licensed under AGPL-3.0-only. The SDK follows the standard LGPL-3.0-only terms, including the combined-work rules in section 4. The Asyncify memory adapter and the vendored unkernel networking code use MIT with their respective notices. [License scope and texts](LICENSE.md)
+
+The kernel ZIP includes the upstream license notices and the MIT-licensed memory adapter source. When publishing the kernel ZIP, make the complete corresponding source for its GPL-covered binaries available from the same release. [Kernel bundle licensing](LICENSE.md#kernel-and-guest-images)

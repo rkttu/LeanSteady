@@ -1,10 +1,10 @@
 using System.Text;
 using Wasmtime;
 
-namespace Unkernel.Sdk;
+namespace LeanSteady.Sdk;
 
 /// <summary>A running Linux guest with a session-local filesystem.</summary>
-public sealed class UnkernelSession : IAsyncDisposable
+public sealed class LeanSteadySession : IAsyncDisposable
 {
     private const string InitScript = "set -e\n/bin/mount -t proc proc /proc\n" +
         "/bin/mount -t devtmpfs devtmpfs /dev\n";
@@ -16,11 +16,11 @@ public sealed class UnkernelSession : IAsyncDisposable
     private readonly DebianRootfs? _rootfs;
     private readonly SemaphoreSlim _commands = new(1);
     private readonly object _gate = new();
-    private readonly List<UnkernelTcpForward> _forwards = new();
+    private readonly List<LeanSteadyTcpForward> _forwards = new();
     private Task? _disposal;
     private int _sshActive;
 
-    internal UnkernelSession(Engine engine, Module module, string bootDirectory, Stream? console, Action<string> report,
+    internal LeanSteadySession(Engine engine, Module module, string bootDirectory, Stream? console, Action<string> report,
         bool enableNetwork, DebianRootfs? rootfs)
     {
         _lifetime = _stop.Token;
@@ -34,7 +34,7 @@ public sealed class UnkernelSession : IAsyncDisposable
     /// <param name="authorizedPublicKey">One OpenSSH public key line, such as the contents of an Ed25519 .pub file.</param>
     /// <param name="hostPort">Port to bind on the host. Zero lets the OS choose a free port.</param>
     /// <param name="cancellationToken">Cancels SSH startup. The session and returned server govern its lifetime.</param>
-    public async Task<UnkernelSshServer> StartSshAsync(string authorizedPublicKey, int hostPort = 0,
+    public async Task<LeanSteadySshServer> StartSshAsync(string authorizedPublicKey, int hostPort = 0,
         CancellationToken cancellationToken = default)
     {
         if (_rootfs is not null)
@@ -48,7 +48,7 @@ public sealed class UnkernelSession : IAsyncDisposable
             throw new InvalidOperationException("This Linux session already has an SSH server.");
         }
 
-        UnkernelTcpForward? forward = null;
+        LeanSteadyTcpForward? forward = null;
         bool installing = false;
         try
         {
@@ -66,7 +66,7 @@ public sealed class UnkernelSession : IAsyncDisposable
                     throw new IOException($"Guest SSH startup failed (exit {exitCode}). {Encoding.UTF8.GetString(error.ToArray()).TrimEnd()}");
                 }
             }
-            return new UnkernelSshServer(forward, hostKey, StopSshAsync);
+            return new LeanSteadySshServer(forward, hostKey, StopSshAsync);
         }
         catch
         {
@@ -115,13 +115,13 @@ public sealed class UnkernelSession : IAsyncDisposable
     /// <summary>Listens on host loopback and forwards TCP connections to the guest loopback over vsock.</summary>
     /// <param name="guestPort">TCP port of the server in Linux.</param>
     /// <param name="hostPort">TCP port to bind in the host. Zero lets the OS choose a free port.</param>
-    public UnkernelTcpForward ForwardTcp(int guestPort, int hostPort = 0)
+    public LeanSteadyTcpForward ForwardTcp(int guestPort, int hostPort = 0)
     {
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposal is not null || _lifetime.IsCancellationRequested, this);
             _forwards.RemoveAll(forward => forward.Completion.IsCompletedSuccessfully);
-            var forward = new UnkernelTcpForward(_control, guestPort, hostPort, _lifetime);
+            var forward = new LeanSteadyTcpForward(_control, guestPort, hostPort, _lifetime);
             _forwards.Add(forward);
             return forward;
         }

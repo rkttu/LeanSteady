@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Threading.Channels;
 using Wasmtime;
 
-namespace Unkernel.Sdk;
+namespace LeanSteady.Sdk;
 
 // The Node process owns host sockets. Only the kernel thread accesses Wasm memory.
 internal sealed class GuestNetwork : IDisposable
@@ -51,7 +51,7 @@ internal sealed class GuestNetwork : IDisposable
 
     public static GuestNetwork Start(Memory memory, Action? wake, CancellationToken cancellationToken)
     {
-        var directory = Directory.CreateTempSubdirectory("unkernel-network-");
+        var directory = Directory.CreateTempSubdirectory("leansteady-network-");
         Process? process = null;
         try
         {
@@ -59,7 +59,7 @@ internal sealed class GuestNetwork : IDisposable
             {
                 string target = Path.Combine(directory.FullName, file);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                string resource = "Unkernel.Sdk.Network." + file.Replace('/', '.');
+                string resource = "LeanSteady.Sdk.Network." + file.Replace('/', '.');
                 using var source = typeof(GuestNetwork).Assembly.GetManifestResourceStream(resource)
                     ?? throw new InvalidOperationException($"Missing kwnet bridge resource {resource}.");
                 using var destination = File.Create(target);

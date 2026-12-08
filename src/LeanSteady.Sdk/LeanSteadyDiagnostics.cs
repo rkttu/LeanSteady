@@ -1,9 +1,9 @@
 using System.Net.Sockets;
 
-namespace Unkernel.Sdk;
+namespace LeanSteady.Sdk;
 
 /// <summary>Runs integration checks against a prepared unkernel artifact directory.</summary>
-public static class UnkernelDiagnostics
+public static class LeanSteadyDiagnostics
 {
     /// <summary>Verifies Linux boot, file transfers, duplex pipes, TCP forwarding, cancellation and repeat boots.</summary>
     /// <param name="artifactDirectory">Directory containing the prepared kernel and initramfs.</param>
@@ -14,7 +14,7 @@ public static class UnkernelDiagnostics
         CancellationToken cancellationToken = default)
     {
         const string path = "/tmp/sdk '입출력'.bin";
-        await using var kernel = await UnkernelKernel.CompileAsync(artifactDirectory, report, cancellationToken)
+        await using var kernel = await LeanSteadyKernel.CompileAsync(artifactDirectory, report, cancellationToken)
             .ConfigureAwait(false);
         await using (var linux = await kernel.BootAsync(console, cancellationToken: cancellationToken).ConfigureAwait(false))
         {
@@ -59,7 +59,7 @@ public static class UnkernelDiagnostics
         }
     }
 
-    private static async Task VerifyTcpForwardAsync(UnkernelSession linux, byte[] payload, CancellationToken cancellationToken)
+    private static async Task VerifyTcpForwardAsync(LeanSteadySession linux, byte[] payload, CancellationToken cancellationToken)
     {
         const int guestPort = 8000;
         const string script = """

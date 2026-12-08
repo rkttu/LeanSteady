@@ -2,10 +2,10 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
 
-namespace Unkernel.Sdk;
+namespace LeanSteady.Sdk;
 
 /// <summary>A TCP listener on the host loopback that forwards connections to the guest loopback over vsock.</summary>
-public sealed class UnkernelTcpForward : IAsyncDisposable
+public sealed class LeanSteadyTcpForward : IAsyncDisposable
 {
     private readonly TcpListener _listener;
     private readonly GuestControl _control;
@@ -14,7 +14,7 @@ public sealed class UnkernelTcpForward : IAsyncDisposable
     private readonly object _gate = new();
     private Task? _disposal;
 
-    internal UnkernelTcpForward(GuestControl control, int guestPort, int hostPort, CancellationToken lifetime,
+    internal LeanSteadyTcpForward(GuestControl control, int guestPort, int hostPort, CancellationToken lifetime,
         Action<string>? report = null)
     {
         if (guestPort is < 1 or > ushort.MaxValue) throw new ArgumentOutOfRangeException(nameof(guestPort));

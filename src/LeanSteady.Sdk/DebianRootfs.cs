@@ -1,4 +1,4 @@
-namespace Unkernel.Sdk;
+namespace LeanSteady.Sdk;
 
 internal sealed record DebianRootfs(string ImagePath, DebianArchive? Archive = null) : IDisposable
 {
@@ -24,7 +24,7 @@ internal sealed record DebianRootfs(string ImagePath, DebianArchive? Archive = n
             return new DebianRootfs(fullPath, archive);
         }
 
-        string directory = Path.Combine(artifactDirectory, "distros", UnkernelBundle.Release);
+        string directory = Path.Combine(artifactDirectory, "distros", LeanSteadyBundle.Release);
         string path = Path.Combine(directory, FileName);
         if (await IsVerifiedAsync(path, cancellationToken).ConfigureAwait(false)) return new DebianRootfs(path);
 
@@ -32,8 +32,8 @@ internal sealed record DebianRootfs(string ImagePath, DebianArchive? Archive = n
         string temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.download");
         try
         {
-            report($"Downloading Debian rootfs for unkernel {UnkernelBundle.Release}.");
-            await UnkernelBundle.DownloadAsync(UnkernelBundle.ReleaseAsset(FileName), temporary, Sha256, cancellationToken)
+            report($"Downloading Debian rootfs for unkernel {LeanSteadyBundle.Release}.");
+            await LeanSteadyBundle.DownloadAsync(LeanSteadyBundle.ReleaseAsset(FileName), temporary, Sha256, cancellationToken)
                 .ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             try
@@ -56,7 +56,7 @@ internal sealed record DebianRootfs(string ImagePath, DebianArchive? Archive = n
     {
         try
         {
-            string hash = await UnkernelBundle.HashAsync(path, sha512: false, cancellationToken).ConfigureAwait(false);
+            string hash = await LeanSteadyBundle.HashAsync(path, sha512: false, cancellationToken).ConfigureAwait(false);
             return string.Equals(hash, Sha256, StringComparison.OrdinalIgnoreCase);
         }
         catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)

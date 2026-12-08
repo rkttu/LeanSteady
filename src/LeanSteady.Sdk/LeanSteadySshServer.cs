@@ -1,14 +1,14 @@
-namespace Unkernel.Sdk;
+namespace LeanSteady.Sdk;
 
 /// <summary>An SSH and SFTP server reached through a TCP forward on the host loopback.</summary>
-public sealed class UnkernelSshServer : IAsyncDisposable
+public sealed class LeanSteadySshServer : IAsyncDisposable
 {
-    private readonly UnkernelTcpForward _forward;
+    private readonly LeanSteadyTcpForward _forward;
     private readonly Func<Task> _stop;
     private readonly object _gate = new();
     private Task? _disposal;
 
-    internal UnkernelSshServer(UnkernelTcpForward forward, string hostKey, Func<Task> stop)
+    internal LeanSteadySshServer(LeanSteadyTcpForward forward, string hostKey, Func<Task> stop)
     {
         _forward = forward;
         _stop = stop;

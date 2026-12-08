@@ -1,15 +1,15 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Net.Sockets;
-using Unkernel.Sdk;
+using LeanSteady.Sdk;
 using Wasmtime;
 
 const string Usage = """
-    Usage: Unkernel.Host [--interactive [--debian [--image image-or-tar]] [--network] [--forward host-port:guest-port]... [--mount host-directory [--at guest-directory] [--read-only]]...] [artifact-directory]
-           Unkernel.Host --prepare artifact-directory [bundle.zip]
-           Unkernel.Host --ssh public-key-file [--port host-port] [--network] [artifact-directory]
-           Unkernel.Host --test [artifact-directory]
-           Unkernel.Host --verify [--skip-prepare] [artifact-directory]
+    Usage: leansteady [--interactive [--debian [--image image-or-tar]] [--network] [--forward host-port:guest-port]... [--mount host-directory [--at guest-directory] [--read-only]]...] [artifact-directory]
+           leansteady --prepare artifact-directory [bundle.zip]
+           leansteady --ssh public-key-file [--port host-port] [--network] [artifact-directory]
+           leansteady --test [artifact-directory]
+           leansteady --verify [--skip-prepare] [artifact-directory]
     """;
 
 try
@@ -23,7 +23,7 @@ try
     if (args is ["--prepare", ..])
     {
         if (args.Length is < 2 or > 3) return UsageError();
-        await UnkernelBundle.BuildAsync(args[1], args.Length == 3 ? args[2] : null, Console.WriteLine);
+        await LeanSteadyBundle.BuildAsync(args[1], args.Length == 3 ? args[2] : null, Console.WriteLine);
         return 0;
     }
 

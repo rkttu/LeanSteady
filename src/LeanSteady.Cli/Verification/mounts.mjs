@@ -8,7 +8,7 @@ import { stripVTControlCharacters } from 'node:util';
 
 const [, , artifacts, logDirectory, host, ...entryPoint] = process.argv;
 if (!host || !artifacts || !logDirectory) {
-    throw new Error('Run this test through Unkernel.Host --verify.');
+    throw new Error('Run this test through leansteady --verify.');
 }
 
 const logRoot = realpathSync(logDirectory);

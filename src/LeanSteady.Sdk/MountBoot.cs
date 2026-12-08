@@ -8,7 +8,7 @@ internal sealed class MountBoot(string directory) : IDisposable
 
     public static MountBoot Create(string baseBootDirectory, string script)
     {
-        var boot = new MountBoot(Directory.CreateTempSubdirectory("unkernel-host-").FullName);
+        var boot = new MountBoot(Directory.CreateTempSubdirectory("leansteady-boot-").FullName);
         try
         {
             using var initrd = File.Create(Path.Combine(boot.DirectoryPath, "initrd"));

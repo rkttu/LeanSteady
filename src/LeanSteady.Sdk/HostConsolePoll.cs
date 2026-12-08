@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using Wasmtime;
 
-namespace Unkernel.Sdk;
+namespace LeanSteady.Sdk;
 
 // Preserve the native WASI console poll, but let the kernel check for host I/O
 // at least every 20 ms when it would otherwise sleep waiting for console input.

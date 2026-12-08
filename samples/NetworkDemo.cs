@@ -1,14 +1,14 @@
 #!/usr/bin/env -S dotnet --
 #:property TargetFramework=net10.0
 #:property PublishAot=false
-#:project ../src/Unkernel.Sdk/Unkernel.Sdk.csproj
+#:project ../src/LeanSteady.Sdk/LeanSteady.Sdk.csproj
 
 using System.Text;
-using Unkernel.Sdk;
+using LeanSteady.Sdk;
 
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
 string artifacts = args.Length == 0 ? ".artifacts" : args[0];
-await using var kernel = await UnkernelKernel.CompileAsync(artifacts, cancellationToken: timeout.Token);
+await using var kernel = await LeanSteadyKernel.CompileAsync(artifacts, cancellationToken: timeout.Token);
 await using var linux = await kernel.BootAsync(enableNetwork: true, cancellationToken: timeout.Token);
 using var output = new MemoryStream();
 using var error = Console.OpenStandardError();

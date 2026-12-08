@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using Wasmtime;
 
-namespace Unkernel.Sdk;
+namespace LeanSteady.Sdk;
 
 internal sealed class GuestVsock(
     Memory memory, IReadOnlyDictionary<string, DirectoryExport> exports, GuestControl? control) : IDisposable

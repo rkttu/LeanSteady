@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using Microsoft.Win32.SafeHandles;
 using Wasmtime;
 
-namespace Unkernel.Sdk;
+namespace LeanSteady.Sdk;
 
 /// <summary>Exposes a read-only disk image or rootfs archive as /dev/wda using unkernel's synchronous kwblk ABI.</summary>
 internal sealed class GuestDisk : IDisposable

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
-using Unkernel.Sdk;
+using LeanSteady.Sdk;
 
 internal static class HostVerification
 {
@@ -19,7 +19,7 @@ internal static class HostVerification
     {
         if (prepare)
         {
-            await UnkernelBundle.BuildAsync(artifactDirectory, report: Console.WriteLine);
+            await LeanSteadyBundle.BuildAsync(artifactDirectory, report: Console.WriteLine);
         }
 
         string logDirectory = Path.Combine(artifactDirectory, "verification");
@@ -31,8 +31,8 @@ internal static class HostVerification
             await VerifyMountsAsync(artifactDirectory, logDirectory);
             using var log = new VerificationLog(Path.Combine(logDirectory, "sdk.log"), console);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-            await UnkernelDiagnostics.VerifyAsync(artifactDirectory, log, log.Report, timeout.Token);
-            log.Report("UNKERNEL_SDK_OK");
+            await LeanSteadyDiagnostics.VerifyAsync(artifactDirectory, log, log.Report, timeout.Token);
+            log.Report("LEANSTEADY_SDK_OK");
         }
 
         Console.WriteLine($"Verification passed. Logs are in {logDirectory}.");
@@ -51,17 +51,17 @@ internal static class HostVerification
             !Regex.IsMatch(boot, string.Join(".*?", BootStages), RegexOptions.Multiline | RegexOptions.Singleline) ||
             !Regex.IsMatch(boot, @"^Linux 7\.3\.4\+\s*$", RegexOptions.Multiline) ||
             !Regex.IsMatch(boot, @"^aarch64\s*$", RegexOptions.Multiline) ||
-            !Regex.IsMatch(boot, @"^WASMTIME_UNKERNEL_OK\s*$", RegexOptions.Multiline) ||
+            !Regex.IsMatch(boot, @"^LEANSTEADY_BOOT_OK\s*$", RegexOptions.Multiline) ||
             !boot.Contains("reboot: Power down", StringComparison.Ordinal) ||
             !Regex.IsMatch(boot, @"Guest exit 0, [1-9]\d* task switches, [1-9]\d* resumed stacks"))
         {
-            throw new InvalidOperationException($"unkernel smoke test failed (host exit code {exitCode}). See {logPath}.");
+            throw new InvalidOperationException($"LeanSteady boot check failed (host exit code {exitCode}). See {logPath}.");
         }
     }
 
     private static async Task VerifyMountsAsync(string artifactDirectory, string logDirectory)
     {
-        var tools = Directory.CreateTempSubdirectory("unkernel-verify-");
+        var tools = Directory.CreateTempSubdirectory("leansteady-verify-");
         try
         {
             CopyResource("mounts.mjs", tools.FullName);

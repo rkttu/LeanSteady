@@ -1,4 +1,4 @@
-using Unkernel.Sdk;
+using LeanSteady.Sdk;
 
 internal static class HostSsh
 {
@@ -10,7 +10,7 @@ internal static class HostSsh
         {
             string key = await File.ReadAllTextAsync(publicKeyFile, stopping.Token);
             using var console = Console.OpenStandardError();
-            await using var kernel = await UnkernelKernel.CompileAsync(artifactDirectory, Console.Error.WriteLine, stopping.Token);
+            await using var kernel = await LeanSteadyKernel.CompileAsync(artifactDirectory, Console.Error.WriteLine, stopping.Token);
             await using var linux = await kernel.BootAsync(enableNetwork, console, cancellationToken: stopping.Token);
             await using var ssh = await linux.StartSshAsync(key, port, stopping.Token);
             string directory = Path.Combine(artifactDirectory, "ssh");

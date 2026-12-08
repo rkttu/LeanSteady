@@ -4,7 +4,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Unkernel.Sdk;
+namespace LeanSteady.Sdk;
 
 internal static class GuestSsh
 {
@@ -154,7 +154,7 @@ internal static class GuestSsh
         string temporary = target + "." + Guid.NewGuid().ToString("N");
         try
         {
-            await UnkernelBundle.DownloadAsync(Alpine + package.Name, temporary, package.Sha256, cancellationToken)
+            await LeanSteadyBundle.DownloadAsync(Alpine + package.Name, temporary, package.Sha256, cancellationToken)
                 .ConfigureAwait(false);
             byte[] downloaded = await File.ReadAllBytesAsync(temporary, cancellationToken).ConfigureAwait(false);
             File.Move(temporary, target, overwrite: true);

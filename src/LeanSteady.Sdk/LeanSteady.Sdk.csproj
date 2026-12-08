@@ -5,17 +5,25 @@
     <Nullable>enable</Nullable>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageId>LeanSteady.Sdk</PackageId>
+    <Title>LeanSteady SDK</Title>
     <Version>0.1.0</Version>
-    <Description>Host an unkernel Linux guest in .NET with Wasmtime.</Description>
+    <Description>Boot Linux distributions in WebAssembly and control guest sessions from .NET.</Description>
+    <PackageLicenseExpression>LGPL-3.0-only AND MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/rkttu/LeanSteady</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Wasmtime" Version="50.0.1" />
-    <InternalsVisibleTo Include="Unkernel.Host" />
-    <EmbeddedResource Include="asyncify-memory.wat" LogicalName="Unkernel.Sdk.AsyncifyMemory.wat" />
+    <InternalsVisibleTo Include="leansteady" />
+    <EmbeddedResource Include="asyncify-memory.wat" LogicalName="LeanSteady.Sdk.AsyncifyMemory.wat" />
+    <EmbeddedResource Include="../../LICENSES/MIT.txt" LogicalName="LeanSteady.Sdk.AsyncifyMemory.MIT.txt" />
     <EmbeddedResource Include="Network/bridge.mjs;Network/package.json;Network/upstream/js/**/*.ts;Network/upstream/LICENSE-MIT" />
     <Content Include="Network/upstream/LICENSE-MIT" Pack="true" PackagePath="licenses/"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="licenses/unkernel-MIT.txt" />
+    <None Include="../../LICENSES/GPL-3.0-only.txt;../../LICENSES/LGPL-3.0-only.txt;../../LICENSES/MIT.txt"
+          Link="licenses/%(Filename)%(Extension)" Pack="true" PackagePath="licenses/"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../README.md;../../README.ko.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

@@ -3,10 +3,10 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Security.Cryptography;
 
-namespace Unkernel.Sdk;
+namespace LeanSteady.Sdk;
 
 /// <summary>Prepares the portable Wasm kernel and initramfs used by the SDK.</summary>
-public static class UnkernelBundle
+public static class LeanSteadyBundle
 {
     internal const string Release = "v0.3.0-261202-b033dc7";
     private const string Revision = "b033dc7b5026b31c3eb8491ccb36559e5f2fc306";
@@ -24,7 +24,7 @@ public static class UnkernelBundle
 
     private static readonly HttpClient Http = new();
 
-    /// <summary>Downloads the pinned release and prepares an artifact directory for <see cref="UnkernelKernel"/>.</summary>
+    /// <summary>Downloads the pinned release and prepares an artifact directory for <see cref="LeanSteadyKernel"/>.</summary>
     /// <param name="artifactDirectory">Directory for the prepared kernel and boot/initrd.</param>
     /// <param name="archivePath">Optional path for a release ZIP and an accompanying .sha256 file.</param>
     /// <param name="report">Receives build progress messages.</param>
@@ -49,7 +49,7 @@ public static class UnkernelBundle
         Directory.CreateDirectory(artifactDirectory);
         using var buildLock = new FileStream(Path.Combine(artifactDirectory, ".prepare.lock"),
             FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        var stage = Directory.CreateTempSubdirectory("unkernel-build-");
+        var stage = Directory.CreateTempSubdirectory("leansteady-build-");
         try
         {
             string source = Path.Combine(stage.FullName, UpstreamKernel);
@@ -69,7 +69,7 @@ public static class UnkernelBundle
             }
             string tools = Path.Combine(stage.FullName, "package", "bin");
             string wat = Path.Combine(stage.FullName, "asyncify-memory.wat");
-            using (var resource = typeof(UnkernelBundle).Assembly.GetManifestResourceStream("Unkernel.Sdk.AsyncifyMemory.wat")!)
+            using (var resource = typeof(LeanSteadyBundle).Assembly.GetManifestResourceStream("LeanSteady.Sdk.AsyncifyMemory.wat")!)
             using (var watFile = File.Create(wat))
             {
                 await resource.CopyToAsync(watFile, cancellationToken).ConfigureAwait(false);
@@ -92,7 +92,7 @@ public static class UnkernelBundle
             if (archivePath is not null)
             {
                 report?.Invoke("Creating the release bundle and SHA-256 checksum.");
-                await WriteArchiveAsync(archivePath, stage.FullName, kernel, initrd, cancellationToken).ConfigureAwait(false);
+                await WriteArchiveAsync(archivePath, stage.FullName, kernel, initrd, wat, cancellationToken).ConfigureAwait(false);
             }
 
             string bootDirectory = Path.Combine(artifactDirectory, "boot");
@@ -108,7 +108,7 @@ public static class UnkernelBundle
         }
     }
 
-    private static async Task WriteArchiveAsync(string archivePath, string stage, string kernel, string initrd,
+    private static async Task WriteArchiveAsync(string archivePath, string stage, string kernel, string initrd, string adapterSource,
         CancellationToken cancellationToken)
     {
         string license = Path.Combine(stage, "LICENSE");
@@ -120,10 +120,19 @@ public static class UnkernelBundle
             DownloadAsync($"{upstream}/THIRD-PARTY.md", notices,
                 "3aaf44e8680f98a5c37918f47397b3b68a5ba426b5ccce21a059b04f7cc1dab4", cancellationToken))
             .ConfigureAwait(false);
+        string adapterLicense = Path.Combine(stage, "asyncify-memory-MIT.txt");
+        using (var resource = typeof(LeanSteadyBundle).Assembly.GetManifestResourceStream("LeanSteady.Sdk.AsyncifyMemory.MIT.txt")!)
+        using (var file = File.Create(adapterLicense))
+        {
+            await resource.CopyToAsync(file, cancellationToken).ConfigureAwait(false);
+        }
         string sources = Path.Combine(stage, "SOURCES.txt");
         await File.WriteAllTextAsync(sources,
             $"unkernel {Release}\nhttps://github.com/pithings/unkernel/tree/{Revision}\n\n" +
-            $"Input {UpstreamKernel}\nSHA-256 {KernelHash}\nBinaryen {BinaryenVersion} Asyncify\n",
+            $"Input {UpstreamKernel}\nSHA-256 {KernelHash}\nBinaryen {BinaryenVersion} Asyncify\n" +
+            "LeanSteady adapter source: sources/asyncify-memory.wat (MIT)\n" +
+            "LeanSteady adapter license: licenses/asyncify-memory-MIT.txt\n" +
+            "When redistributing, provide the complete corresponding source for the exact GPL-covered binaries, including the patches and build scripts.\n",
             cancellationToken).ConfigureAwait(false);
 
         Directory.CreateDirectory(Path.GetDirectoryName(archivePath)!);
@@ -138,7 +147,9 @@ public static class UnkernelBundle
                     (initrd, "boot/initrd"),
                     (license, "LICENSE"),
                     (notices, "THIRD-PARTY.md"),
-                    (sources, "SOURCES.txt")
+                    (sources, "SOURCES.txt"),
+                    (adapterSource, "sources/asyncify-memory.wat"),
+                    (adapterLicense, "licenses/asyncify-memory-MIT.txt")
                 ];
                 foreach (var (path, name) in contents)
                 {

@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 using System.Threading.Channels;
 
-namespace Unkernel.Sdk;
+namespace LeanSteady.Sdk;
 
 // kwtty v1 over vsock, using PIPES and CONNECT from the pinned guest release.
 internal static class GuestCommand

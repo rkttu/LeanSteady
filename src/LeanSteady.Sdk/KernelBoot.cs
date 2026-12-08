@@ -57,7 +57,7 @@ internal static class KernelBoot
     public static void Run(Engine engine, Module module, string bootDirectory, string bootArguments,
         KernelScheduler scheduler, IReadOnlyDictionary<string, DirectoryExport> exports, bool inheritInput,
         Stream? console, GuestControl? control, Action<string> report, CancellationToken cancellationToken,
-        Func<IDisposable>? openTerminal = null, bool enableNetwork = false, DebianRootfs? rootfs = null)
+        Func<IDisposable>? openTerminal = null, bool enableNetwork = false, RootfsImage? rootfs = null)
     {
         using var archiveBoot = rootfs?.Archive is { } archive
             ? MountBoot.Create(bootDirectory, archive.CreateBootScript(inheritInput)) : null;

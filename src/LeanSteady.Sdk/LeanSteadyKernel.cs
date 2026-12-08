@@ -75,7 +75,7 @@ public sealed class LeanSteadyKernel : IAsyncDisposable
         BootCoreAsync(enableNetwork, console, startupTimeout ?? TimeSpan.FromSeconds(30), null, cancellationToken);
 
     /// <summary>Boots Linux from a root filesystem image or archive and waits for the guest command service.</summary>
-    /// <param name="imagePath">Path to a Debian ARM64 rootfs archive (.tar, .tar.gz, .tgz, .wsl) or a compatible unkernel EROFS or ext4 image labelled kwroot.
+    /// <param name="imagePath">Path to a Debian or Alpine ARM64 rootfs archive (.tar, .tar.gz, .tgz, .wsl) or a compatible unkernel EROFS or ext4 image labelled kwroot.
     /// Null downloads and caches the pinned upstream Debian image.</param>
     /// <param name="enableNetwork">Connects kwnet to host sockets. Requires Node.js 24 or later on PATH.</param>
     /// <param name="console">Receives Linux console bytes on the guest thread. The caller owns the stream.</param>
@@ -87,7 +87,7 @@ public sealed class LeanSteadyKernel : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         lock (_gate) CheckAvailable();
-        var rootfs = await DebianRootfs.ResolveAsync(Path.GetDirectoryName(_bootDirectory)!, imagePath, _report,
+        var rootfs = await RootfsImage.ResolveAsync(Path.GetDirectoryName(_bootDirectory)!, imagePath, _report,
             cancellationToken).ConfigureAwait(false);
         try
         {
@@ -102,7 +102,7 @@ public sealed class LeanSteadyKernel : IAsyncDisposable
     }
 
     private async Task<LeanSteadySession> BootCoreAsync(bool enableNetwork, Stream? console, TimeSpan startupTimeout,
-        DebianRootfs? rootfs, CancellationToken cancellationToken)
+        RootfsImage? rootfs, CancellationToken cancellationToken)
     {
         if (console is { CanWrite: false }) throw new ArgumentException("The stream must be writable.", nameof(console));
         cancellationToken.ThrowIfCancellationRequested();

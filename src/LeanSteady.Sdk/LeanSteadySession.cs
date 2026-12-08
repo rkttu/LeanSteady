@@ -13,7 +13,7 @@ public sealed class LeanSteadySession : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly CancellationToken _lifetime;
     private readonly string _artifactDirectory;
-    private readonly DebianRootfs? _rootfs;
+    private readonly RootfsImage? _rootfs;
     private readonly SemaphoreSlim _commands = new(1);
     private readonly object _gate = new();
     private readonly List<LeanSteadyTcpForward> _forwards = new();
@@ -21,7 +21,7 @@ public sealed class LeanSteadySession : IAsyncDisposable
     private int _sshActive;
 
     internal LeanSteadySession(Engine engine, Module module, string bootDirectory, Stream? console, Action<string> report,
-        bool enableNetwork, DebianRootfs? rootfs)
+        bool enableNetwork, RootfsImage? rootfs)
     {
         _lifetime = _stop.Token;
         _artifactDirectory = Path.GetDirectoryName(bootDirectory)!;
@@ -39,7 +39,7 @@ public sealed class LeanSteadySession : IAsyncDisposable
     {
         if (_rootfs is not null)
         {
-            throw new NotSupportedException("StartSshAsync provisions the BusyBox guest. For a Debian SSH server use ForwardTcp.");
+            throw new NotSupportedException("StartSshAsync provisions the bundled BusyBox guest. Use ForwardTcp with an SSH server started in the guest.");
         }
         string key = GuestSsh.ValidateKey(authorizedPublicKey);
         cancellationToken.ThrowIfCancellationRequested();
@@ -202,10 +202,10 @@ public sealed class LeanSteadySession : IAsyncDisposable
                 {
                     int exit = _rootfs is null
                         ? await RunAsync("/bin/true", cancellationToken: cancellationToken).ConfigureAwait(false)
-                        : await RunAsync("/bin/sh", ["-c", DebianRootfs.CheckCommand],
+                        : await RunAsync("/bin/sh", ["-c", RootfsImage.CheckCommand],
                             cancellationToken: cancellationToken).ConfigureAwait(false);
                     if (_rootfs is not null && exit != 0)
-                        throw new InvalidDataException($"'{_rootfs.ImagePath}' did not boot a Debian root filesystem.");
+                        throw new InvalidDataException($"'{_rootfs.ImagePath}' did not boot a Debian or Alpine root filesystem.");
                     if (exit != 0) throw new IOException($"The Linux readiness check exited with code {exit}.");
                     return;
                 }
@@ -236,7 +236,7 @@ public sealed class LeanSteadySession : IAsyncDisposable
             string script = InitScript + (enableNetwork ? GuestNetwork.SetupScript : loopback) + "exec /usr/bin/kwbox tty serve";
             using var boot = rootfs is null ? MountBoot.Create(bootDirectory, script) : null;
             KernelBoot.Run(engine, module, boot?.DirectoryPath ?? bootDirectory,
-                boot is null ? DebianRootfs.BootArguments : MountBoot.BootArgs, new KernelScheduler(),
+                boot is null ? RootfsImage.BootArguments : MountBoot.BootArgs, new KernelScheduler(),
                 new Dictionary<string, DirectoryExport>(), inheritInput: false, console, control, report, _lifetime,
                 enableNetwork: enableNetwork, rootfs: rootfs);
         }

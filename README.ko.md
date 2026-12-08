@@ -2,7 +2,7 @@
 
 [English](README.md) | [자주 묻는 질문](FAQ.ko.md)
 
-`leansteady` CLI와 `LeanSteady.Sdk`로 Linux 배포판을 WebAssembly에서 부팅할 수 있습니다. LeanSteady는 .NET 10, Wasmtime 50.0.1, unkernel `v0.3.0-261202-b033dc7`을 사용합니다. 번들에 포함된 AArch64 BusyBox 환경을 실행하거나 Debian ARM64 rootfs를 가져와 부팅할 수 있습니다. [unkernel 릴리스](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet 패키지](https://www.nuget.org/packages/Wasmtime/50.0.1)
+`leansteady` CLI와 `LeanSteady.Sdk`로 Linux 배포판을 WebAssembly에서 부팅할 수 있습니다. LeanSteady는 .NET 10, Wasmtime 50.0.1, unkernel `v0.3.0-261202-b033dc7`을 사용합니다. 번들에 포함된 AArch64 BusyBox 환경을 실행하거나 Debian과 Alpine의 ARM64 rootfs를 가져와 부팅할 수 있습니다. [unkernel 릴리스](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet 패키지](https://www.nuget.org/packages/Wasmtime/50.0.1)
 
 **개발 진행 중.** API와 CLI 옵션 등 세부 사양은 사전 예고 없이 바뀔 수 있습니다.
 
@@ -93,13 +93,13 @@ Wasmtime은 산출물 디렉터리의 `wasmtime-cache/`에 컴파일 결과를 �
 dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --debian
 ```
 
-Host는 커널과 같은 unkernel 릴리스의 Debian 13.7 ARM64 이미지를 내려받고 SHA-256을 확인합니다. 다음 부팅부터는 산출물 디렉터리의 `distros/<unkernel 릴리스>/debian.erofs`를 재사용합니다. 로컬 이미지는 `--interactive --rootfs <경로>`로 지정합니다. 기존 `--interactive --debian --image <경로>` 구문도 사용할 수 있습니다. 지원하는 디스크 이미지는 unkernel 부팅 구성과 `kwroot` 볼륨 레이블을 갖춘 ARM64 Debian EROFS 또는 ext4 형식입니다. [unkernel 릴리스](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [unkernel 디스크 문서](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/6.disks.md)
+Host는 커널과 같은 unkernel 릴리스의 Debian 13.7 ARM64 이미지를 내려받고 SHA-256을 확인합니다. 다음 부팅부터는 산출물 디렉터리의 `distros/<unkernel 릴리스>/debian.erofs`를 재사용합니다. `--interactive --rootfs <경로>`로 같은 릴리스의 `alpine.erofs`를 비롯한 로컬 이미지를 지정할 수 있습니다. 기존 `--interactive --debian --image <경로>` 구문도 지원합니다. 디스크 이미지는 Debian 또는 Alpine ARM64 rootfs와 unkernel 부팅 구성을 포함하며 `kwroot` 볼륨 레이블을 갖춘 EROFS 또는 ext4 형식을 사용합니다. [unkernel 릴리스](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [unkernel 디스크 문서](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/6.disks.md)
 
-셸에서 `cat /etc/os-release`와 `dpkg --print-architecture`를 실행할 수 있습니다. Debian은 `exit` 후 로그인 셸을 다시 시작합니다. `sudo /usr/local/sbin/poweroff`로 게스트를 종료합니다. `--debian` 뒤에 `--network`, `--forward`, `--mount`를 함께 지정할 수 있습니다. 호스트 디렉터리 마운트는 `Debian host mounts are ready.` 로그를 출력한 뒤 사용할 수 있습니다.
+Debian 셸에서 `cat /etc/os-release`와 `dpkg --print-architecture`를 실행할 수 있습니다. Debian 디스크 이미지로 부팅하면 `exit` 후 로그인 셸을 다시 시작합니다. `sudo /usr/local/sbin/poweroff`로 게스트를 종료합니다. `--debian`이나 `--rootfs <경로>` 뒤에 `--network`, `--forward`, `--mount`를 함께 지정할 수 있습니다. 호스트 디렉터리 마운트는 `Rootfs host mounts are ready.` 로그를 출력한 뒤 사용할 수 있습니다.
 
 ## SDK에서 루트 파일 시스템 부팅
 
-`BootRootfsAsync`는 루트 파일 시스템 이미지나 아카이브로 부팅합니다. 게스트 명령 서비스가 응답하면 `LeanSteadySession`을 반환합니다. 기존 `BootDebianAsync` 호출은 `BootRootfsAsync`로 바꿀 수 있습니다. 현재 Debian ARM64의 루트 파일 시스템을 지원합니다. `imagePath`를 생략하면 CLI의 `--debian` 옵션과 같은 기본 이미지 캐시를 사용합니다. [SDK 부팅 API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
+`BootRootfsAsync`는 Debian과 Alpine의 ARM64 루트 파일 시스템 이미지나 아카이브로 부팅합니다. 게스트 명령 서비스가 응답하면 `LeanSteadySession`을 반환합니다. 기존 `BootDebianAsync` 호출은 `BootRootfsAsync`로 바꿀 수 있습니다. `imagePath`를 생략하면 CLI의 `--debian` 옵션과 같은 기본 이미지 캐시를 사용합니다. [SDK 부팅 API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
 
 ```csharp
 await using var kernel = await LeanSteadyKernel.CompileAsync(".artifacts");
@@ -107,21 +107,23 @@ await using var linux = await kernel.BootRootfsAsync();
 await linux.ReadFileAsync("/etc/os-release", Console.OpenStandardOutput());
 ```
 
-기존 `RunAsync`, `ReadFileAsync`, `WriteFileAsync`, `ForwardTcp`를 Debian 세션에서도 사용합니다. Debian에는 게스트 메모리 512 MiB를 할당합니다. Debian의 원본 이미지는 읽기 전용으로 연결하며 게스트 루트 파일시스템의 변경 사항은 세션을 종료하면 사라집니다. 기존 `StartSshAsync`는 BusyBox 세션용입니다. Debian에서 따로 실행한 SSH 서버에 접속할 때는 `ForwardTcp`를 사용합니다. [SDK 세션 API](src/LeanSteady.Sdk/LeanSteadySession.cs)
+Debian과 Alpine 세션에서 `RunAsync`, `ReadFileAsync`, `WriteFileAsync`, `ForwardTcp`를 사용할 수 있습니다. 디스크 이미지로 부팅한 게스트에는 512 MiB를 할당합니다. Host는 원본 이미지를 읽기 전용으로 열고 게스트 루트 파일 시스템의 변경 사항을 세션 동안 메모리에 보관합니다. `StartSshAsync`는 번들 BusyBox에 SSH 서버를 구성합니다. Debian이나 Alpine에서 따로 실행한 SSH 서버에 접속할 때는 `ForwardTcp`를 사용합니다. [SDK 세션 API](src/LeanSteady.Sdk/LeanSteadySession.cs)
 
 저장소 루트에서 `dotnet run --file samples/DebianDemo.cs -c Release`를 실행하면 게스트 배포판과 아키텍처를 확인하고 표준 입력을 게스트 명령에 전달해 출력을 받습니다. 첫 번째 인수로 산출물 디렉터리, 두 번째 인수로 로컬 이미지 경로를 지정할 수 있습니다. [Debian 예제](samples/DebianDemo.cs)
 
-## Debian rootfs tar에서 직접 부팅
+## Debian과 Alpine rootfs 아카이브 부팅
 
-Debian ARM64 rootfs의 `.tar`, `.tar.gz`, `.tgz`와 gzip tar 형식의 Debian `.wsl`을 불러올 수 있습니다. `/etc`, `/usr`, `/bin/sh`에 해당하는 경로가 아카이브 루트에서 시작하는 파일을 사용합니다. 커널 번들을 준비한 뒤 Host에 아카이브 경로를 지정합니다. [Debian WSL 배포 파일](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172)
+CLI와 SDK는 Debian과 Alpine ARM64 rootfs의 `.tar`, `.tar.gz`, `.tgz`를 불러옵니다. gzip tar 형식의 Debian `.wsl`도 지원합니다. `/etc`, `/usr`, `/bin/sh`에 해당하는 경로가 아카이브 루트에서 시작하는 파일을 사용합니다. 커널 번들을 준비한 뒤 CLI에 아카이브 경로를 지정합니다. [Alpine ARM64 minirootfs](https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/), [Debian WSL 배포 파일](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172)
 
 ```powershell
-dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --rootfs ./debian-arm64-rootfs.tar
+dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --rootfs ./alpine-minirootfs-3.24.4-aarch64.tar.gz
 ```
 
-SDK에서는 `await kernel.BootRootfsAsync(imagePath: "./debian-arm64-rootfs.tar")`를 호출합니다. 게스트는 tar를 메모리에 풀고 UID와 GID, 권한, 수정 시각, 심볼릭 링크, 하드링크를 복원합니다. 압축 입력은 호스트의 임시 tar 파일을 거칩니다. 게스트가 쓴 파일과 임시 tar는 세션을 종료하면 정리합니다. 큰 rootfs를 사용할 때는 디스크에서 읽는 EROFS 또는 ext4 이미지를 사용할 수 있습니다. [SDK 부팅 API](src/LeanSteady.Sdk/LeanSteadyKernel.cs), [루트 파일 시스템 FAQ](FAQ.ko.md#루트-파일-시스템-가져오기와-세션-수명)
+SDK에서는 `BootRootfsAsync(imagePath: "./alpine-minirootfs-3.24.4-aarch64.tar.gz")`로 같은 경로를 전달합니다. Alpine에서 `apk --print-arch`를 실행하면 `aarch64`를 확인할 수 있습니다. 게스트는 tar를 메모리에 풀고 UID와 GID, 권한, 수정 시각, 심볼릭 링크, 하드링크를 복원합니다. 압축 입력은 호스트의 임시 tar 파일을 거칩니다. 게스트가 쓴 파일과 임시 tar는 세션을 종료하면 정리합니다. 큰 rootfs를 사용할 때는 디스크에서 읽는 EROFS 또는 ext4 이미지를 사용할 수 있습니다. [SDK 부팅 API](src/LeanSteady.Sdk/LeanSteadyKernel.cs), [루트 파일 시스템 FAQ](FAQ.ko.md#루트-파일-시스템-가져오기와-세션-수명)
 
 tar에서 부팅할 때는 unkernel이 로그인 셸과 SDK 명령 서비스를 시작합니다. Host 콘솔에서 `exit`를 입력하면 게스트를 종료합니다. 기존 `--network`, `--forward`, `--mount` 옵션을 함께 사용할 수 있습니다.
+
+업스트림 `alpine.erofs`의 로그인 셸은 일반 사용자로 시작합니다. 이 이미지의 게스트는 `/usr/local/sbin/poweroff`로 종료합니다. 호스트 디렉터리를 마운트한 뒤에도 게스트 파일 권한이 적용됩니다. 게스트의 root 권한으로 쓰는 명령은 업스트림 이미지에서 `sudo -n`으로 실행할 수 있습니다. [unkernel Alpine 부팅 구성](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/guest/distro/alpine/rootfs/etc/inittab)
 
 ## BusyBox 셸의 외부 네트워크 접속
 
@@ -197,13 +199,15 @@ LeanSteady 이름으로 Windows x64와 WSL Ubuntu x64에서 Release 빌드와 CL
 
 SDK는 지정한 버전의 업스트림 바이너리를 내려받습니다. 호스트의 기본 산출물 경로는 `.artifacts/`입니다. 업스트림 저장소에서 바이너리의 라이선스와 외부 구성 요소 고지를 확인할 수 있습니다. [unkernel 라이선스와 고지](https://github.com/pithings/unkernel/tree/v0.3.0-261202-b033dc7#-license)
 
-## Debian 부팅과 세션 검증 결과
+## 루트 파일 시스템 부팅과 세션 검증 결과
 
 Windows x64와 WSL Ubuntu x64에서 Debian 13.7 EROFS 이미지로 Host 로그인 셸과 SDK 세션을 부팅했습니다. `/etc/os-release`의 `ID=debian`, `dpkg --print-architecture`의 `arm64` 출력, SDK 명령의 표준 입력과 출력 왕복을 확인했습니다. 두 환경에서 Host의 읽기 전용 마운트는 쓰기를 거부했고 쓰기 가능한 마운트는 게스트가 쓴 파일을 호스트에 전달했습니다. vsock으로 포워딩한 HTTP 서버가 응답했고 게스트는 종료 코드 0을 반환했습니다. [Debian SDK 예제](samples/DebianDemo.cs)
 
-Windows에서는 검증한 EROFS 캐시를 다시 내려받지 않고 재사용했습니다. SDK로 게스트 루트 파일을 읽고 쓴 다음 두 번째 부팅에서 이전 세션의 변경 사항이 사라진 것을 확인했습니다. 같은 커널에서 BusyBox도 다시 부팅했고 Alpine 이미지로 요청한 Debian 부팅은 SDK가 거부했습니다. WSL에서는 로컬 `kwroot` ext4 이미지로도 부팅했고 `curl`로 Example Domain의 HTML 제목을 받았습니다. 두 환경의 Release 빌드와 `leansteady --verify --skip-prepare` 검증이 통과했습니다. [Debian 부팅 API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
+Windows에서는 검증한 EROFS 캐시를 다시 내려받지 않고 재사용했습니다. SDK로 게스트 루트 파일을 읽고 쓴 다음 두 번째 부팅에서 이전 세션의 변경 사항이 사라진 것을 확인했습니다. 같은 커널에서 BusyBox도 다시 부팅했습니다. WSL에서는 로컬 `kwroot` ext4 이미지로도 부팅했고 `curl`로 Example Domain의 HTML 제목을 받았습니다. 두 환경의 Release 빌드와 `leansteady --verify --skip-prepare` 검증이 통과했습니다. [Rootfs 부팅 API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
 
 Windows x64에서는 Debian 공식 ARM64 `.wsl` 파일을, WSL Ubuntu x64에서는 Debian 컨테이너의 ARM64 `.tar` 파일을 Host와 SDK에서 부팅했습니다. 두 환경에서 로그인 셸, 명령 입출력, 호스트 마운트와 TCP 포트 포워딩을 확인했습니다. tar 검증에서는 숫자 UID와 GID, 파일과 디렉터리 권한, 수정 시각, 심볼릭 링크와 하드링크가 유지되고 게스트가 쓴 파일은 다음 부팅에서 사라지는 것을 확인했습니다. WSL의 tar 세션에서 `wget`으로 Example Domain의 HTML 제목도 받았습니다. [Debian WSL 배포 파일](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172)
+
+Windows x64와 WSL Ubuntu x64에서 Alpine 3.24.4 ARM64 minirootfs 아카이브와 같은 unkernel 릴리스의 Alpine EROFS 이미지로 부팅했습니다. SDK로 바이너리 명령 입출력과 파일 왕복을 확인했습니다. CLI에서는 로그인 셸, 읽기 전용 및 쓰기 가능한 호스트 마운트, 포워딩한 포트의 HTTP 응답을 확인했습니다. [Alpine ARM64 minirootfs](https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/), [unkernel 릴리스](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7)
 
 ## 디스크 캐시 재사용 측정
 

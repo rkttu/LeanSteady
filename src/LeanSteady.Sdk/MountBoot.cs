@@ -18,7 +18,7 @@ internal sealed class MountBoot(string directory) : IDisposable
             }
 
             // Linux accepts concatenated newc archives. Add the script only to this session's initramfs.
-            WriteEntry(initrd, InitScript, 0x81ed, Encoding.UTF8.GetBytes("#!/bin/sh\n" + script + "\n"));
+            WriteEntry(initrd, InitScript, 0x81ed, Encoding.UTF8.GetBytes("#!/bin/sh\n" + script.ReplaceLineEndings("\n") + "\n"));
             WriteEntry(initrd, "TRAILER!!!", 0, []);
             return boot;
         }

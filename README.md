@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) | [FAQ](FAQ.md)
 
-Boot Linux distributions in WebAssembly from the `leansteady` CLI or `LeanSteady.Sdk`. LeanSteady uses .NET 10, Wasmtime 50.0.1 and unkernel `v0.3.0-261202-b033dc7`. It boots the bundled AArch64 BusyBox environment and can import a Debian ARM64 root filesystem. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
+Boot Linux distributions in WebAssembly from the `leansteady` CLI or `LeanSteady.Sdk`. LeanSteady uses .NET 10, Wasmtime 50.0.1 and unkernel `v0.3.0-261202-b033dc7`. It boots the bundled AArch64 BusyBox environment and can import Debian and Alpine ARM64 root filesystems. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
 
 **Active development.** APIs, CLI options and implementation details may change without notice.
 
@@ -93,13 +93,13 @@ With the existing kernel bundle prepared, start a Debian login shell with `--deb
 dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --debian
 ```
 
-The host downloads the matching unkernel release's Debian 13.7 ARM64 image, checks its SHA-256 and reuses it under `distros/<unkernel-release>/debian.erofs` in the artifact directory. Use `--interactive --rootfs <path>` to boot a local image. The CLI also accepts the existing `--interactive --debian --image <path>` form. Supported disk images contain an ARM64 Debian root filesystem with unkernel's boot files and use EROFS or ext4 with the `kwroot` volume label. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [unkernel disks](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/6.disks.md)
+The host downloads the matching unkernel release's Debian 13.7 ARM64 image, checks its SHA-256 and reuses it under `distros/<unkernel-release>/debian.erofs` in the artifact directory. Use `--interactive --rootfs <path>` to boot a local image, including `alpine.erofs` from that same release. The CLI also accepts the existing `--interactive --debian --image <path>` form. Supported disk images contain a Debian or Alpine ARM64 root filesystem with unkernel's boot files and use EROFS or ext4 with the `kwroot` volume label. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [unkernel disks](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/6.disks.md)
 
-At the shell, try `cat /etc/os-release` and `dpkg --print-architecture`. Debian starts a new login shell after `exit`. Use `sudo /usr/local/sbin/poweroff` to shut down the guest. The `--network`, `--forward` and `--mount` options also work after `--debian`. Host directory mounts are available after the `Debian host mounts are ready.` message.
+At the Debian shell, try `cat /etc/os-release` and `dpkg --print-architecture`. A disk-backed Debian guest starts a new login shell after `exit`. Use `sudo /usr/local/sbin/poweroff` to shut it down. The `--network`, `--forward` and `--mount` options also work after `--debian` or `--rootfs <path>`. Host directory mounts are available after the `Rootfs host mounts are ready.` message.
 
 ## Booting a root filesystem from the SDK
 
-`BootRootfsAsync` boots from a root filesystem image or archive, waits for the guest command service and returns a `LeanSteadySession`. It replaces `BootDebianAsync`. The current implementation supports Debian ARM64 root filesystems. Omitting `imagePath` selects the cached upstream Debian image used by the CLI's `--debian` option. [SDK boot API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
+`BootRootfsAsync` boots from a root filesystem image or archive, waits for the guest command service and returns a `LeanSteadySession`. It replaces `BootDebianAsync`. The current implementation supports Debian and Alpine ARM64 root filesystems. Omitting `imagePath` selects the cached upstream Debian image used by the CLI's `--debian` option. [SDK boot API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
 
 ```csharp
 await using var kernel = await LeanSteadyKernel.CompileAsync(".artifacts");
@@ -107,21 +107,23 @@ await using var linux = await kernel.BootRootfsAsync();
 await linux.ReadFileAsync("/etc/os-release", Console.OpenStandardOutput());
 ```
 
-Debian sessions support `RunAsync`, `ReadFileAsync`, `WriteFileAsync` and `ForwardTcp`. Debian gets 512 MiB of guest memory. The VM opens the base image read-only and keeps root filesystem changes in memory for the session. `StartSshAsync` provisions the BusyBox guest. For an SSH server you run in Debian, use `ForwardTcp`. [SDK session API](src/LeanSteady.Sdk/LeanSteadySession.cs)
+Debian and Alpine sessions support `RunAsync`, `ReadFileAsync`, `WriteFileAsync` and `ForwardTcp`. Disk-backed sessions use 512 MiB of guest memory. The host opens the base image read-only and keeps root filesystem changes in memory for the session. `StartSshAsync` provisions the bundled BusyBox guest. For an SSH server you run in Debian or Alpine, use `ForwardTcp`. [SDK session API](src/LeanSteady.Sdk/LeanSteadySession.cs)
 
 Run `dotnet run --file samples/DebianDemo.cs -c Release` from the repository root to print the distribution and architecture and round-trip command input. Pass the artifact directory as the first argument and an optional local image as the second. [Debian sample](samples/DebianDemo.cs)
 
-## Booting directly from a Debian rootfs tar
+## Booting Debian or Alpine from a rootfs archive
 
-The Host and SDK accept Debian ARM64 root filesystems as `.tar`, `.tar.gz`, `.tgz` or gzip tar `.wsl` archives. Use an archive whose root contains the Linux filesystem paths such as `etc`, `usr` and `bin/sh`. With the kernel bundle prepared, pass the archive to the Host. [Debian WSL distribution files](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172)
+The CLI and SDK accept Debian and Alpine ARM64 root filesystems as `.tar`, `.tar.gz` or `.tgz` archives. Debian's gzip tar `.wsl` files also work. The archive root contains paths such as `etc`, `usr` and `bin/sh`. With the kernel bundle prepared, pass the archive path to the CLI. [Alpine ARM64 minirootfs](https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/), [Debian WSL distribution files](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172)
 
 ```powershell
-dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --rootfs ./debian-arm64-rootfs.tar
+dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --rootfs ./alpine-minirootfs-3.24.4-aarch64.tar.gz
 ```
 
-From the SDK, use `await kernel.BootRootfsAsync(imagePath: "./debian-arm64-rootfs.tar")`. Linux extracts the tar into memory and restores numeric ownership, mode bits, modification times, symbolic links and hard links. Compressed inputs use a temporary tar file on the host. Both guest filesystem changes and the temporary tar are discarded when the session ends. Use a disk-backed EROFS or ext4 image for large root filesystems. [SDK boot API](src/LeanSteady.Sdk/LeanSteadyKernel.cs), [FAQ on root filesystem imports](FAQ.md#root-filesystem-imports-and-session-lifetime)
+From the SDK, pass the same path to `BootRootfsAsync(imagePath: "./alpine-minirootfs-3.24.4-aarch64.tar.gz")`. In Alpine, `apk --print-arch` reports `aarch64`. Linux extracts the tar into memory and restores numeric ownership, mode bits, modification times, symbolic links and hard links. Compressed inputs use a temporary tar file on the host. Both guest filesystem changes and the temporary tar are discarded when the session ends. Use a disk-backed EROFS or ext4 image for large root filesystems. [SDK boot API](src/LeanSteady.Sdk/LeanSteadyKernel.cs), [FAQ on root filesystem imports](FAQ.md#root-filesystem-imports-and-session-lifetime)
 
 For archive boots, unkernel starts the login shell and SDK command service. Enter `exit` in the Host console to shut down the guest. The `--network`, `--forward` and `--mount` options also work with archive boots.
+
+The upstream `alpine.erofs` image starts its regular login user. Run `/usr/local/sbin/poweroff` to shut down that image. Guest permissions apply to host mounts. A write that requires guest root privileges can use `sudo -n` with the upstream image. [unkernel Alpine boot configuration](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/guest/distro/alpine/rootfs/etc/inittab)
 
 ## Guest network access through kwnet
 
@@ -197,13 +199,15 @@ On Windows x64 and WSL Ubuntu x64, read-only and writable mounts ran in the same
 
 The SDK fetches pinned upstream binaries and the host places prepared files in `.artifacts/` by default. The upstream project publishes license and third-party notices for those binaries. [unkernel license and notices](https://github.com/pithings/unkernel/tree/v0.3.0-261202-b033dc7#-license)
 
-## Debian boot and session verification
+## Root filesystem boot and session verification
 
 The Debian 13.7 EROFS image booted in the Host login shell and the SDK on Windows x64 and WSL Ubuntu x64. `/etc/os-release` reported `ID=debian`, `dpkg --print-architecture` printed `arm64`, and the SDK round-tripped command input and output. On both hosts, the read-only mount rejected writes and the writable mount delivered a guest-created file. A guest HTTP server responded through the vsock port forward, and the guest shut down with exit code 0. [Debian SDK sample](samples/DebianDemo.cs)
 
-On Windows, the Host reused the verified EROFS image without another download. The SDK read and wrote a file in the Debian root filesystem, checked that a fresh session dropped the changes, and booted BusyBox with the same compiled kernel. The SDK rejected an Alpine image as a Debian boot source. Under WSL, Debian also booted from a local `kwroot` ext4 image and `curl` fetched the Example Domain HTML title. Release builds and `leansteady --verify --skip-prepare` passed on both hosts. [Debian boot API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
+On Windows, the Host reused the verified EROFS image without another download. The SDK read and wrote a file in the Debian root filesystem, checked that a fresh session dropped the changes, and booted BusyBox with the same compiled kernel. Under WSL, Debian also booted from a local `kwroot` ext4 image and `curl` fetched the Example Domain HTML title. Release builds and `leansteady --verify --skip-prepare` passed on both hosts. [Rootfs boot API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
 
 The Host and SDK booted the official Debian ARM64 `.wsl` archive on Windows x64 and a Debian container's ARM64 `.tar` on WSL Ubuntu x64. Both hosts passed the login shell, command I/O, host mounts and TCP forwarding checks. The tar check confirmed that the import preserved numeric ownership, file and directory mode bits, modification time, symbolic links and hard links, and that a new boot discarded files written by the guest. Under WSL, `wget` fetched the Example Domain HTML title from a tar-booted guest. [Debian WSL distribution files](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172)
+
+Alpine 3.24.4 ARM64 booted from a minirootfs archive and the matching unkernel EROFS image on Windows x64 and WSL Ubuntu x64. The SDK round-tripped binary command input and files. The CLI verified login, read-only and writable host mounts, and HTTP over a forwarded port. [Alpine ARM64 minirootfs](https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/), [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7)
 
 ## Disk cache reuse measurements
 

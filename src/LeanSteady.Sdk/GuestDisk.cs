@@ -14,7 +14,7 @@ internal sealed class GuestDisk : IDisposable
     private readonly long _length;
     private readonly long _size;
 
-    public GuestDisk(DebianRootfs rootfs)
+    public GuestDisk(RootfsImage rootfs)
     {
         _file = File.OpenHandle(rootfs.Archive?.ExpandedPath ?? rootfs.ImagePath, FileMode.Open, FileAccess.Read,
             FileShare.Read | FileShare.Delete);

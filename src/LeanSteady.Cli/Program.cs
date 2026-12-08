@@ -110,7 +110,7 @@ try
     bool useRootfs = debian || imagePath is not null;
     if (useRootfs) HostBoot.CheckPrepared(artifactDirectory);
     using var rootfs = useRootfs
-        ? await DebianRootfs.ResolveAsync(artifactDirectory, imagePath, Report, CancellationToken.None) : null;
+        ? await RootfsImage.ResolveAsync(artifactDirectory, imagePath, Report, CancellationToken.None) : null;
     return HostBoot.Run(artifactDirectory, interactive, mountOptions, Report,
         enableNetwork: enableNetwork, forwardOptions: forwards, rootfs: rootfs);
 }

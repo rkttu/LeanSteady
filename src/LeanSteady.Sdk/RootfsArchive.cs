@@ -3,14 +3,14 @@ using System.IO.Compression;
 
 namespace LeanSteady.Sdk;
 
-internal sealed record DebianArchive(string? ExpandedPath, int FilesystemMiB, int MemoryMiB) : IDisposable
+internal sealed record RootfsArchive(string? ExpandedPath, int FilesystemMiB, int MemoryMiB) : IDisposable
 {
     private const int MiB = 1024 * 1024;
     private const int MaxMemoryMiB = 2048;
     private const string TarTool = "busybox.unkernel-import";
-    private const string ImageTooLarge = "The expanded Debian rootfs archive exceeds the guest memory limit. Use an EROFS or ext4 image for this rootfs.";
+    private const string ImageTooLarge = "The expanded rootfs archive exceeds the guest memory limit. Use an EROFS or ext4 image for this rootfs.";
 
-    public static async Task<DebianArchive> PrepareAsync(string path, bool gzip, CancellationToken cancellationToken)
+    public static async Task<RootfsArchive> PrepareAsync(string path, bool gzip, CancellationToken cancellationToken)
     {
         string? expanded = gzip ? Path.GetTempFileName() : null;
         try
@@ -41,7 +41,7 @@ internal sealed record DebianArchive(string? ExpandedPath, int FilesystemMiB, in
         }
     }
 
-    private static async Task<DebianArchive> InspectAsync(Stream input, string path, string? expanded,
+    private static async Task<RootfsArchive> InspectAsync(Stream input, string path, string? expanded,
         CancellationToken cancellationToken)
     {
         using var reader = new TarReader(input, leaveOpen: true);
@@ -61,20 +61,20 @@ internal sealed record DebianArchive(string? ExpandedPath, int FilesystemMiB, in
             if (bytes > (MaxMemoryMiB - 256L) * MiB)
                 throw new InvalidDataException(ImageTooLarge);
         }
-        if (bytes == 0) throw new InvalidDataException($"Debian rootfs archive '{path}' is empty.");
+        if (bytes == 0) throw new InvalidDataException($"Rootfs archive '{path}' is empty.");
 
         // The extracted root stays in RAM. Leave room for Linux, page cache and the writable overlay.
         int filesystemMiB = (int)((bytes + MiB - 1) / MiB) + 16;
         int memoryMiB = Math.Max(512, ((filesystemMiB + 256 + 63) / 64) * 64);
         if (memoryMiB > MaxMemoryMiB)
             throw new InvalidDataException(ImageTooLarge);
-        return new DebianArchive(expanded, filesystemMiB, memoryMiB);
+        return new RootfsArchive(expanded, filesystemMiB, memoryMiB);
     }
 
     private static void ValidatePath(string path)
     {
         if (path.Length == 0 || path[0] == '/' || Array.Exists(path.Split('/'), part => part == ".." || part == TarTool))
-            throw new InvalidDataException($"Invalid path '{path}' in the Debian rootfs archive.");
+            throw new InvalidDataException($"Invalid path '{path}' in the rootfs archive.");
     }
 
     public string CreateBootScript(bool interactive) => FormattableString.Invariant($$"""
@@ -97,14 +97,14 @@ internal sealed record DebianArchive(string? ExpandedPath, int FilesystemMiB, in
         fi
 
         export PATH=/bin
-        trap 'echo "Debian rootfs archive boot failed." >&2' EXIT
+        trap 'echo "Rootfs archive boot failed." >&2' EXIT
         mount -t devtmpfs devtmpfs /dev
         mount -t proc proc /proc
         mount -t sysfs sysfs /sys
         mount -t tmpfs -o nosuid,nodev,mode=755 tmpfs /run
         mount -t tmpfs -o mode=755,size={{FilesystemMiB}}m tmpfs /kw/distro
 
-        echo 'Importing Debian rootfs archive inside Linux.'
+        echo 'Importing rootfs archive inside Linux.'
         cp /bin/busybox /kw/distro/{{TarTool}}
         chroot /kw/distro /{{TarTool}} tar -xf - --numeric-owner </dev/wda
         rm /kw/distro/{{TarTool}}
@@ -113,8 +113,8 @@ internal sealed record DebianArchive(string? ExpandedPath, int FilesystemMiB, in
         mount -t tmpfs -o mode=755 tmpfs /kw/tmp
         mkdir /kw/tmp/upper /kw/tmp/work
         mount -t overlay overlay -o lowerdir=/kw/layer:/kw/distro,upperdir=/kw/tmp/upper,workdir=/kw/tmp/work,redirect_dir=off,index=off,xino=off,metacopy=off /mnt
-        if ! chroot /mnt /bin/sh -ec '{{DebianRootfs.CheckCommand}}'; then
-            echo 'The archive must contain an ARM64 Debian root filesystem with a working /bin/sh.' >&2
+        if ! chroot /mnt /bin/sh -ec '{{RootfsImage.CheckCommand}}'; then
+            echo 'The archive must contain a Debian or Alpine ARM64 root filesystem with a working /bin/sh.' >&2
             exit 1
         fi
         mkdir -p /mnt/dev /mnt/proc /mnt/sys /mnt/run /mnt/tmp

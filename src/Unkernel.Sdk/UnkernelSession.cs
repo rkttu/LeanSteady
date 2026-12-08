@@ -13,7 +13,7 @@ public sealed class UnkernelSession : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly CancellationToken _lifetime;
     private readonly string _artifactDirectory;
-    private readonly string? _rootfsImage;
+    private readonly DebianRootfs? _rootfs;
     private readonly SemaphoreSlim _commands = new(1);
     private readonly object _gate = new();
     private readonly List<UnkernelTcpForward> _forwards = new();
@@ -21,11 +21,11 @@ public sealed class UnkernelSession : IAsyncDisposable
     private int _sshActive;
 
     internal UnkernelSession(Engine engine, Module module, string bootDirectory, Stream? console, Action<string> report,
-        bool enableNetwork, string? rootfsImage)
+        bool enableNetwork, DebianRootfs? rootfs)
     {
         _lifetime = _stop.Token;
         _artifactDirectory = Path.GetDirectoryName(bootDirectory)!;
-        _rootfsImage = rootfsImage;
+        _rootfs = rootfs;
         Completion = Task.Factory.StartNew(() => RunGuest(engine, module, bootDirectory, console, report, enableNetwork),
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
@@ -37,7 +37,7 @@ public sealed class UnkernelSession : IAsyncDisposable
     public async Task<UnkernelSshServer> StartSshAsync(string authorizedPublicKey, int hostPort = 0,
         CancellationToken cancellationToken = default)
     {
-        if (_rootfsImage is not null)
+        if (_rootfs is not null)
         {
             throw new NotSupportedException("StartSshAsync provisions the BusyBox guest. For a Debian SSH server use ForwardTcp.");
         }
@@ -200,12 +200,12 @@ public sealed class UnkernelSession : IAsyncDisposable
             {
                 try
                 {
-                    int exit = _rootfsImage is null
+                    int exit = _rootfs is null
                         ? await RunAsync("/bin/true", cancellationToken: cancellationToken).ConfigureAwait(false)
                         : await RunAsync("/bin/sh", ["-c", DebianRootfs.CheckCommand],
                             cancellationToken: cancellationToken).ConfigureAwait(false);
-                    if (_rootfsImage is not null && exit != 0)
-                        throw new InvalidDataException($"'{_rootfsImage}' did not boot a Debian root filesystem.");
+                    if (_rootfs is not null && exit != 0)
+                        throw new InvalidDataException($"'{_rootfs.ImagePath}' did not boot a Debian root filesystem.");
                     if (exit != 0) throw new IOException($"The Linux readiness check exited with code {exit}.");
                     return;
                 }
@@ -226,6 +226,7 @@ public sealed class UnkernelSession : IAsyncDisposable
     private void RunGuest(Engine engine, Module module, string bootDirectory, Stream? console, Action<string> report,
         bool enableNetwork)
     {
+        using var rootfs = _rootfs;
         using var control = _control;
         using var wake = _lifetime.Register(control.Wake);
         try
@@ -233,11 +234,11 @@ public sealed class UnkernelSession : IAsyncDisposable
             report("Preparing the guest boot environment.");
             const string loopback = "/bin/busybox ip link set lo up\n";
             string script = InitScript + (enableNetwork ? GuestNetwork.SetupScript : loopback) + "exec /usr/bin/kwbox tty serve";
-            using var boot = _rootfsImage is null ? MountBoot.Create(bootDirectory, script) : null;
+            using var boot = rootfs is null ? MountBoot.Create(bootDirectory, script) : null;
             KernelBoot.Run(engine, module, boot?.DirectoryPath ?? bootDirectory,
                 boot is null ? DebianRootfs.BootArguments : MountBoot.BootArgs, new KernelScheduler(),
                 new Dictionary<string, DirectoryExport>(), inheritInput: false, console, control, report, _lifetime,
-                enableNetwork: enableNetwork, rootfsImage: _rootfsImage);
+                enableNetwork: enableNetwork, rootfs: rootfs);
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (WasmtimeException ex) when (ex.ExitCode == 0) { }

@@ -75,11 +75,11 @@ public sealed class UnkernelKernel : IAsyncDisposable
         BootCoreAsync(enableNetwork, console, startupTimeout ?? TimeSpan.FromSeconds(30), null, cancellationToken);
 
     /// <summary>Boots Debian and waits until its command service is ready.</summary>
-    /// <param name="imagePath">Path to a compatible unkernel Debian ARM64 EROFS or ext4 image labelled kwroot.
+    /// <param name="imagePath">Path to a Debian ARM64 rootfs archive (.tar, .tar.gz, .tgz, .wsl) or a compatible unkernel EROFS or ext4 image labelled kwroot.
     /// Null downloads and caches the pinned upstream image.</param>
     /// <param name="enableNetwork">Connects kwnet to host sockets. Requires Node.js 24 or later on PATH.</param>
     /// <param name="console">Receives Linux console bytes on the guest thread. The caller owns the stream.</param>
-    /// <param name="startupTimeout">Time allowed for guest boot and readiness after resolving the image. Defaults to 60 seconds.</param>
+    /// <param name="startupTimeout">Time allowed for guest boot and readiness after resolving the image or inspecting the archive. Defaults to 60 seconds.</param>
     /// <param name="cancellationToken">Cancels the download or startup. After startup the returned session owns its lifetime.</param>
     /// <remarks>The image is read-only. Guest root filesystem changes stay in memory for the session.</remarks>
     public async Task<UnkernelSession> BootDebianAsync(string? imagePath = null, bool enableNetwork = false,
@@ -87,14 +87,22 @@ public sealed class UnkernelKernel : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         lock (_gate) CheckAvailable();
-        string image = await DebianRootfs.ResolveAsync(Path.GetDirectoryName(_bootDirectory)!, imagePath, _report,
+        var rootfs = await DebianRootfs.ResolveAsync(Path.GetDirectoryName(_bootDirectory)!, imagePath, _report,
             cancellationToken).ConfigureAwait(false);
-        return await BootCoreAsync(enableNetwork, console, startupTimeout ?? TimeSpan.FromSeconds(60), image,
-            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await BootCoreAsync(enableNetwork, console, startupTimeout ?? TimeSpan.FromSeconds(60), rootfs,
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            rootfs.Dispose();
+            throw;
+        }
     }
 
     private async Task<UnkernelSession> BootCoreAsync(bool enableNetwork, Stream? console, TimeSpan startupTimeout,
-        string? rootfsImage, CancellationToken cancellationToken)
+        DebianRootfs? rootfs, CancellationToken cancellationToken)
     {
         if (console is { CanWrite: false }) throw new ArgumentException("The stream must be writable.", nameof(console));
         cancellationToken.ThrowIfCancellationRequested();
@@ -104,7 +112,7 @@ public sealed class UnkernelKernel : IAsyncDisposable
         lock (_gate)
         {
             CheckAvailable();
-            _active = session = new UnkernelSession(_engine, _module, _bootDirectory, console, _report, enableNetwork, rootfsImage);
+            _active = session = new UnkernelSession(_engine, _module, _bootDirectory, console, _report, enableNetwork, rootfs);
         }
 
         try

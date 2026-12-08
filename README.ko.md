@@ -107,6 +107,18 @@ await linux.ReadFileAsync("/etc/os-release", Console.OpenStandardOutput());
 
 저장소 루트에서 `dotnet run --file samples/DebianDemo.cs -c Release`를 실행하면 게스트 배포판과 아키텍처를 확인하고 표준 입력을 게스트 명령에 전달해 출력을 받습니다. 첫 번째 인수로 산출물 디렉터리, 두 번째 인수로 로컬 이미지 경로를 지정할 수 있습니다. [Debian 예제](samples/DebianDemo.cs)
 
+## Debian rootfs tar에서 직접 부팅
+
+Debian ARM64 rootfs의 `.tar`, `.tar.gz`, `.tgz`와 gzip tar 형식의 Debian `.wsl`을 불러올 수 있습니다. `/etc`, `/usr`, `/bin/sh`에 해당하는 경로가 아카이브 루트에서 시작하는 파일을 사용합니다. 커널 번들을 준비한 뒤 Host에 아카이브 경로를 지정합니다. [Debian WSL 배포 파일](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172)
+
+```powershell
+dotnet run --project src/Unkernel.Host -c Release -- --interactive --debian --image ./debian-arm64-rootfs.tar
+```
+
+SDK에서는 `await kernel.BootDebianAsync(imagePath: "./debian-arm64-rootfs.tar")`를 호출합니다. 게스트는 tar를 메모리에 풀고 UID와 GID, 권한, 수정 시각, 심볼릭 링크, 하드링크를 복원합니다. 압축 입력은 호스트의 임시 tar 파일을 거칩니다. 게스트가 쓴 파일과 임시 tar는 세션을 종료하면 정리합니다. 큰 rootfs를 사용할 때는 메모리에 풀지 않고 읽는 EROFS 또는 ext4 경로를 사용할 수 있습니다. [SDK 부팅 API](src/Unkernel.Sdk/UnkernelKernel.cs)
+
+tar에서 부팅할 때는 unkernel이 로그인 셸과 SDK 명령 서비스를 시작합니다. Host 콘솔에서 `exit`를 입력하면 게스트를 종료합니다. 기존 `--network`, `--forward`, `--mount` 옵션을 함께 사용할 수 있습니다.
+
 ## BusyBox 셸의 외부 네트워크 접속
 
 `dotnet run --project src/Unkernel.Host -c Release -- --interactive --network`로 셸을 시작하면 게스트에서 외부 네트워크에 접속할 수 있습니다. SDK에서는 `BootAsync(enableNetwork: true)`를 호출합니다. 두 방식 모두 업스트림 unkernel 네트워크 스택을 통해 게스트 IPv4와 DNS를 호스트의 TCP 및 UDP 소켓에 연결합니다. 네트워크 모드에는 PATH에서 실행할 수 있는 Node.js 24 이상이 필요합니다. 게스트의 외부 접속은 호스트 프로세스가 접근할 수 있는 네트워크를 사용합니다. [unkernel 네트워크 백엔드](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/4.network.md)
@@ -184,6 +196,8 @@ SDK는 지정한 버전의 업스트림 바이너리를 내려받습니다. 호�
 Windows x64와 WSL Ubuntu x64에서 Debian 13.7 EROFS 이미지로 Host 로그인 셸과 SDK 세션을 부팅했습니다. `/etc/os-release`의 `ID=debian`, `dpkg --print-architecture`의 `arm64` 출력, SDK 명령의 표준 입력과 출력 왕복을 확인했습니다. 두 환경에서 Host의 읽기 전용 마운트는 쓰기를 거부했고 쓰기 가능한 마운트는 게스트가 쓴 파일을 호스트에 전달했습니다. vsock으로 포워딩한 HTTP 서버가 응답했고 게스트는 종료 코드 0을 반환했습니다. [Debian SDK 예제](samples/DebianDemo.cs)
 
 Windows에서는 검증한 EROFS 캐시를 다시 내려받지 않고 재사용했습니다. SDK로 게스트 루트 파일을 읽고 쓴 다음 두 번째 부팅에서 이전 세션의 변경 사항이 사라진 것을 확인했습니다. 같은 커널에서 BusyBox도 다시 부팅했고 Alpine 이미지로 요청한 Debian 부팅은 SDK가 거부했습니다. WSL에서는 로컬 `kwroot` ext4 이미지로도 부팅했고 `curl`로 Example Domain의 HTML 제목을 받았습니다. 두 환경의 Release 빌드와 `Unkernel.Host --verify --skip-prepare` 검증이 통과했습니다. [Debian 부팅 API](src/Unkernel.Sdk/UnkernelKernel.cs)
+
+Windows x64에서는 Debian 공식 ARM64 `.wsl` 파일을, WSL Ubuntu x64에서는 Debian 컨테이너의 ARM64 `.tar` 파일을 Host와 SDK에서 부팅했습니다. 두 환경에서 로그인 셸, 명령 입출력, 호스트 마운트와 TCP 포트 포워딩을 확인했습니다. tar 검증에서는 숫자 UID와 GID, 파일과 디렉터리 권한, 수정 시각, 심볼릭 링크와 하드링크가 유지되고 게스트가 쓴 파일은 다음 부팅에서 사라지는 것을 확인했습니다. WSL의 tar 세션에서 `wget`으로 Example Domain의 HTML 제목도 받았습니다. [Debian WSL 배포 파일](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172)
 
 ## 디스크 캐시 재사용 측정
 

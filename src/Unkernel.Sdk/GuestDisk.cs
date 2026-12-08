@@ -4,26 +4,35 @@ using Wasmtime;
 
 namespace Unkernel.Sdk;
 
-/// <summary>Exposes one read-only image as /dev/wda using unkernel's synchronous kwblk ABI.</summary>
+/// <summary>Exposes a read-only disk image or rootfs archive as /dev/wda using unkernel's synchronous kwblk ABI.</summary>
 internal sealed class GuestDisk : IDisposable
 {
     private const string ImportPrefix = "wasm_driver_block_";
     private const int SectorSize = 512, MaxSegments = 128;
     private const int IoError = -5, NoDevice = -19, ReadOnlyFileSystem = -30, NotSupported = -95;
     private readonly SafeFileHandle _file;
+    private readonly long _length;
     private readonly long _size;
 
-    public GuestDisk(string path)
+    public GuestDisk(DebianRootfs rootfs)
     {
-        _file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        _file = File.OpenHandle(rootfs.Archive?.ExpandedPath ?? rootfs.ImagePath, FileMode.Open, FileAccess.Read,
+            FileShare.Read | FileShare.Delete);
         try
         {
-            _size = RandomAccess.GetLength(_file);
+            _length = RandomAccess.GetLength(_file);
+            _size = _length;
+            if (rootfs.Archive is not null)
+            {
+                // Tar streams, especially gzip, can end in the middle of a disk sector.
+                _size = checked((_length + SectorSize - 1) / SectorSize * SectorSize);
+                return;
+            }
             // Both filesystems put their superblock at byte 1024. The base init looks for kwroot.
             Span<byte> superblock = stackalloc byte[136];
             if (_size % SectorSize != 0 || !ReadExactly(superblock, 1024) || !HasRootLabel(superblock))
             {
-                throw new InvalidDataException($"'{path}' must be a sector-aligned EROFS or ext4 image with the kwroot volume label.");
+                throw new InvalidDataException($"'{rootfs.ImagePath}' must be a sector-aligned EROFS or ext4 image with the kwroot volume label.");
             }
         }
         catch
@@ -90,7 +99,7 @@ internal sealed class GuestDisk : IDisposable
                 long address = memory.ReadInt64(segment);
                 long length = memory.ReadInt64(segment + 8);
                 if (length < 0 || length > remaining || length > int.MaxValue ||
-                    !ReadExactly(memory.GetSpan(address, (int)length), offset)) return IoError;
+                    !ReadSegment(memory.GetSpan(address, (int)length), offset)) return IoError;
                 offset += length;
                 remaining -= length;
             }
@@ -100,6 +109,14 @@ internal sealed class GuestDisk : IDisposable
             return IoError;
         }
         return remaining == 0 ? 0 : IoError;
+    }
+
+    private bool ReadSegment(Span<byte> destination, long offset)
+    {
+        int count = (int)Math.Clamp(_length - offset, 0, destination.Length);
+        if (!ReadExactly(destination[..count], offset)) return false;
+        destination[count..].Clear();
+        return true;
     }
 
     private bool ReadExactly(Span<byte> destination, long offset)

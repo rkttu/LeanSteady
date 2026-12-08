@@ -107,6 +107,18 @@ Debian sessions support `RunAsync`, `ReadFileAsync`, `WriteFileAsync` and `Forwa
 
 Run `dotnet run --file samples/DebianDemo.cs -c Release` from the repository root to print the distribution and architecture and round-trip command input. Pass the artifact directory as the first argument and an optional local image as the second. [Debian sample](samples/DebianDemo.cs)
 
+## Booting directly from a Debian rootfs tar
+
+The Host and SDK accept Debian ARM64 root filesystems as `.tar`, `.tar.gz`, `.tgz` or gzip tar `.wsl` archives. Use an archive whose root contains the Linux filesystem paths such as `etc`, `usr` and `bin/sh`. With the kernel bundle prepared, pass the archive to the Host. [Debian WSL distribution files](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172)
+
+```powershell
+dotnet run --project src/Unkernel.Host -c Release -- --interactive --debian --image ./debian-arm64-rootfs.tar
+```
+
+From the SDK, use `await kernel.BootDebianAsync(imagePath: "./debian-arm64-rootfs.tar")`. Linux extracts the tar into memory and restores numeric ownership, mode bits, modification times, symbolic links and hard links. Compressed inputs use a temporary tar file on the host. Both guest filesystem changes and the temporary tar are discarded when the session ends. Use a disk-backed EROFS or ext4 image for large root filesystems. [SDK boot API](src/Unkernel.Sdk/UnkernelKernel.cs)
+
+For archive boots, unkernel starts the login shell and SDK command service. Enter `exit` in the Host console to shut down the guest. The `--network`, `--forward` and `--mount` options also work with archive boots.
+
 ## Guest network access through kwnet
 
 Start the shell with `dotnet run --project src/Unkernel.Host -c Release -- --interactive --network`. In an SDK app, pass `enableNetwork: true` to `BootAsync`. Both commands enable the guest's IPv4 interface and DNS through the upstream unkernel network stack, which uses host TCP and UDP sockets. Network mode requires Node.js 24 or later on PATH. The guest's outbound connections use the host process's network access. [unkernel network backend](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/4.network.md)
@@ -184,6 +196,8 @@ The SDK fetches pinned upstream binaries and the host places prepared files in `
 The Debian 13.7 EROFS image booted in the Host login shell and the SDK on Windows x64 and WSL Ubuntu x64. `/etc/os-release` reported `ID=debian`, `dpkg --print-architecture` printed `arm64`, and the SDK round-tripped command input and output. On both hosts, the read-only mount rejected writes and the writable mount delivered a guest-created file. A guest HTTP server responded through the vsock port forward, and the guest shut down with exit code 0. [Debian SDK sample](samples/DebianDemo.cs)
 
 On Windows, the Host reused the verified EROFS image without another download. The SDK read and wrote a file in the Debian root filesystem, checked that a fresh session dropped the changes, and booted BusyBox with the same compiled kernel. The SDK rejected an Alpine image as a Debian boot source. Under WSL, Debian also booted from a local `kwroot` ext4 image and `curl` fetched the Example Domain HTML title. Release builds and `Unkernel.Host --verify --skip-prepare` passed on both hosts. [Debian boot API](src/Unkernel.Sdk/UnkernelKernel.cs)
+
+The Host and SDK booted the official Debian ARM64 `.wsl` archive on Windows x64 and a Debian container's ARM64 `.tar` on WSL Ubuntu x64. Both hosts passed the login shell, command I/O, host mounts and TCP forwarding checks. The tar check confirmed that the import preserved numeric ownership, file and directory mode bits, modification time, symbolic links and hard links, and that a new boot discarded files written by the guest. Under WSL, `wget` fetched the Example Domain HTML title from a tar-booted guest. [Debian WSL distribution files](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172)
 
 ## Disk cache reuse measurements
 

@@ -57,14 +57,16 @@ internal static class KernelBoot
     public static void Run(Engine engine, Module module, string bootDirectory, string bootArguments,
         KernelScheduler scheduler, IReadOnlyDictionary<string, DirectoryExport> exports, bool inheritInput,
         Stream? console, GuestControl? control, Action<string> report, CancellationToken cancellationToken,
-        Func<IDisposable>? openTerminal = null, bool enableNetwork = false, string? rootfsImage = null)
+        Func<IDisposable>? openTerminal = null, bool enableNetwork = false, DebianRootfs? rootfs = null)
     {
+        using var archiveBoot = rootfs?.Archive is { } archive
+            ? MountBoot.Create(bootDirectory, archive.CreateBootScript(inheritInput)) : null;
         report("Initializing guest memory and devices.");
         using var linker = new Linker(engine);
         using var store = new Store(engine);
         var wasi = new WasiConfiguration()
-            .WithArgs("vmlinux", bootArguments)
-            .WithPreopenedDirectory(bootDirectory, "/", mutable: false);
+            .WithArgs("vmlinux", archiveBoot is null ? bootArguments : MountBoot.BootArgs)
+            .WithPreopenedDirectory(archiveBoot?.DirectoryPath ?? bootDirectory, "/", mutable: false);
         if (console is not null)
         {
             wasi.WithStandardOutputCallback(console.Write).WithStandardErrorCallback(console.Write);
@@ -80,9 +82,10 @@ internal static class KernelBoot
 
         store.SetWasiConfiguration(wasi);
         linker.DefineWasi();
-        int guestMemoryPages = rootfsImage is null ? 2048 : 8192; // 128 MiB for BusyBox, 512 MiB for Debian.
+        int guestMemoryMiB = rootfs is null ? 128 : rootfs.Archive?.MemoryMiB ?? 512;
+        int guestMemoryPages = guestMemoryMiB * 16;
         var guestMemory = new Memory(store, guestMemoryPages, guestMemoryPages);
-        using var disk = rootfsImage is null ? null : new GuestDisk(rootfsImage);
+        using var disk = rootfs is null ? null : new GuestDisk(rootfs);
         using var vsock = exports.Count > 0 || control is not null ? new GuestVsock(guestMemory, exports, control) : null;
         if (enableNetwork) report("Starting the kwnet bridge.");
         using var network = enableNetwork

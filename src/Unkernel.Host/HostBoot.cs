@@ -22,7 +22,7 @@ internal static class HostBoot
 
     public static int Run(string artifactDirectory, bool interactive, List<MountOption> mountOptions,
         Action<string> report, Stream? console = null, bool enableNetwork = false,
-        IReadOnlyList<(int HostPort, int GuestPort)>? forwardOptions = null, string? rootfsImage = null)
+        IReadOnlyList<(int HostPort, int GuestPort)>? forwardOptions = null, DebianRootfs? rootfs = null)
     {
         CheckPrepared(artifactDirectory);
         string bootDirectory = Path.Combine(artifactDirectory, "boot");
@@ -39,7 +39,7 @@ internal static class HostBoot
             mountCommands.Add($"/usr/bin/kwbox 9p {name} {guestPath}{(option.ReadOnly ? " ro" : "")}; ");
         }
         bool forwardTcp = forwardOptions is { Count: > 0 };
-        bool debian = rootfsImage is not null;
+        bool debian = rootfs is not null;
         const string loopback = "/bin/busybox ip link set lo up\n";
         const string tty = "/usr/bin/kwbox tty serve </dev/null >/dev/null 2>&1 &\n";
         string guestScript = interactive
@@ -67,14 +67,14 @@ internal static class HostBoot
                     report($"Forwarding TCP 127.0.0.1:{forward.HostPort} to guest 127.0.0.1:{guestPort}.");
                 }
             }
-            if (debian)
+            if (rootfs is not null)
             {
-                report($"Attaching the read-only Debian rootfs '{rootfsImage}'.");
+                report($"Attaching the read-only Debian rootfs '{rootfs.ImagePath}'.");
                 configureDebian = ConfigureDebianAsync(control!, mountCommands, report, timeout);
             }
             KernelBoot.Run(engine, module, mountBoot?.DirectoryPath ?? bootDirectory, bootArgs, scheduler,
                 exports, interactive, console, control, report, timeout.Token,
-                interactive ? HostTerminal.Open : null, enableNetwork, rootfsImage);
+                interactive ? HostTerminal.Open : null, enableNetwork, rootfs);
             return 1;
         }
         catch (OperationCanceledException) when (!debian)

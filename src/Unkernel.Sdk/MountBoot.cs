@@ -2,7 +2,7 @@ using System.Text;
 
 internal sealed class MountBoot(string directory) : IDisposable
 {
-    private const string InitScript = "wasmtime-mount-init";
+    public const string InitScript = "wasmtime-mount-init";
     public const string BootArgs = "console=hvc0 rdinit=/" + InitScript;
     public string DirectoryPath { get; } = directory;
 

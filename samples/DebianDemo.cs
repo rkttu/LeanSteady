@@ -19,6 +19,6 @@ Console.Write(Encoding.UTF8.GetString(release.ToArray()));
 
 using var output = Console.OpenStandardOutput();
 using var input = new MemoryStream("Debian pipe round trip\n"u8.ToArray());
-int exit = await linux.RunAsync("/bin/sh", ["-ec", "uname -m; dpkg --print-architecture; cat"],
+int exit = await linux.RunAsync("/bin/sh", ["-ec", ". /etc/os-release; test \"$ID\" = debian; uname -m; dpkg --print-architecture; cat"],
     standardInput: input, standardOutput: output, standardError: console, cancellationToken: timeout.Token);
 if (exit != 0) throw new InvalidOperationException($"Debian command failed (exit {exit}).");

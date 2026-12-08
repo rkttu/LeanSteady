@@ -114,7 +114,7 @@ internal sealed record RootfsArchive(string? ExpandedPath, int FilesystemMiB, in
         mkdir /kw/tmp/upper /kw/tmp/work
         mount -t overlay overlay -o lowerdir=/kw/layer:/kw/distro,upperdir=/kw/tmp/upper,workdir=/kw/tmp/work,redirect_dir=off,index=off,xino=off,metacopy=off /mnt
         if ! chroot /mnt /bin/sh -ec '{{RootfsImage.CheckCommand}}'; then
-            echo 'The archive must contain a Debian or Alpine ARM64 root filesystem with a working /bin/sh.' >&2
+            echo 'The archive must contain a {{RootfsImage.SupportedDistributions}} ARM64 root filesystem with a working /bin/sh.' >&2
             exit 1
         fi
         mkdir -p /mnt/dev /mnt/proc /mnt/sys /mnt/run /mnt/tmp

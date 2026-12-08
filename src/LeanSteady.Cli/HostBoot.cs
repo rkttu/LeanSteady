@@ -100,7 +100,7 @@ internal static class HostBoot
     {
         using var startup = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         startup.CancelAfter(TimeSpan.FromSeconds(60));
-        const string errorMessage = "The selected root filesystem did not boot Debian or Alpine.";
+        const string errorMessage = $"The selected root filesystem did not boot {RootfsImage.SupportedDistributions}.";
         string script = $"{RootfsImage.CheckCommand} || {{ echo '{errorMessage}' >&2; exit 1; }}; " +
             string.Concat(mountCommands);
         byte[] command = GuestCommand.CreateOpen("/bin/sh", ["-ec", script], null);

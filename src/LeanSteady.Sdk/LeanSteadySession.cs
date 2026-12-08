@@ -205,7 +205,7 @@ public sealed class LeanSteadySession : IAsyncDisposable
                         : await RunAsync("/bin/sh", ["-c", RootfsImage.CheckCommand],
                             cancellationToken: cancellationToken).ConfigureAwait(false);
                     if (_rootfs is not null && exit != 0)
-                        throw new InvalidDataException($"'{_rootfs.ImagePath}' did not boot a Debian or Alpine root filesystem.");
+                        throw new InvalidDataException($"'{_rootfs.ImagePath}' did not boot a {RootfsImage.SupportedDistributions} root filesystem.");
                     if (exit != 0) throw new IOException($"The Linux readiness check exited with code {exit}.");
                     return;
                 }

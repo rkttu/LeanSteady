@@ -12,7 +12,8 @@ internal sealed class GuestVsock(
     private const uint HostCredit = 256 * 1024;
     private const ushort Request = 1, Response = 2, Reset = 3, Shutdown = 4;
     private const ushort Data = 5, CreditUpdate = 6, CreditRequest = 7;
-    private readonly Queue<(Ports Ports, byte[] Bytes)> _packets = new();
+    private const uint ShutdownReceive = 1, ShutdownSend = 2, ShutdownBoth = ShutdownReceive | ShutdownSend;
+    private readonly Queue<(Ports Ports, byte[] Bytes, Action? Delivered)> _packets = new();
     private readonly Dictionary<Ports, Connection> _connections = new();
     private uint _nextPort = 49152;
     private long _irqAddress;
@@ -61,7 +62,7 @@ internal sealed class GuestVsock(
             if (stream.IsClosed)
             {
                 CloseConnection(ports);
-                QueuePacket(ports, Shutdown, connection.Acknowledged, flags: 3);
+                QueuePacket(ports, connection.Established ? Shutdown : Reset, connection.Acknowledged, flags: ShutdownBoth);
                 continue;
             }
 
@@ -128,6 +129,17 @@ internal sealed class GuestVsock(
                     QueuePacket(ports, CreditUpdate, connection.Acknowledged);
                 }
                 break;
+            case Shutdown when connection.Established && connection.Stream is { } stream:
+                connection.PeerShutdown |= BinaryPrimitives.ReadUInt32LittleEndian(header[32..]) & ShutdownBoth;
+                if ((connection.PeerShutdown & ShutdownSend) != 0) stream.ReceiveWriteShutdown();
+                if ((connection.PeerShutdown & ShutdownReceive) != 0) stream.ReceiveReadShutdown();
+                if (connection.PeerShutdown == ShutdownBoth)
+                {
+                    CloseConnection(ports, orderly: true);
+                    QueuePacket(ports, Reset, 0);
+                    return 0;
+                }
+                break;
             case Shutdown:
             case Reset:
                 CloseConnection(ports);
@@ -162,6 +174,7 @@ internal sealed class GuestVsock(
         if (address != 0 && capacity >= packet.Bytes.Length)
         {
             packet.Bytes.CopyTo(memory.GetSpan(address, packet.Bytes.Length));
+            packet.Delivered?.Invoke();
         }
 
         RefillPacketQueue();
@@ -190,10 +203,11 @@ internal sealed class GuestVsock(
 
     private void FlushReplies(Ports ports, Connection connection)
     {
-        while (_packets.Count < 64 && connection.Established)
+        if (!connection.Established || (connection.PeerShutdown & ShutdownReceive) != 0) return;
+        while (_packets.Count < 64 && connection.TryGetReply(out var reply))
         {
             uint inFlight = unchecked(connection.Sent - connection.PeerConsumed);
-            if (inFlight >= connection.PeerCredit || !connection.TryGetReply(out var reply)) return;
+            if (inFlight >= connection.PeerCredit) return;
 
             int count = Math.Min(_maxPayload, reply.Length - connection.ReplyOffset);
             count = (int)Math.Min((uint)count, connection.PeerCredit - inFlight);
@@ -205,9 +219,16 @@ internal sealed class GuestVsock(
                 connection.AdvanceReply(reply.Length);
             }
         }
+        if (_packets.Count < 64 && !connection.WriteShutdownQueued &&
+            connection.Stream is { WantsWriteShutdown: true } stream)
+        {
+            connection.WriteShutdownQueued = true;
+            QueuePacket(ports, Shutdown, connection.Acknowledged, flags: ShutdownSend, delivered: stream.DeliverWriteShutdown);
+        }
     }
 
-    private void QueuePacket(Ports ports, ushort op, uint received, ReadOnlySpan<byte> data = default, uint flags = 0)
+    private void QueuePacket(Ports ports, ushort op, uint received, ReadOnlySpan<byte> data = default,
+        uint flags = 0, Action? delivered = null)
     {
         byte[] packet = new byte[HeaderSize + data.Length];
         BinaryPrimitives.WriteUInt64LittleEndian(packet, 2);
@@ -221,17 +242,17 @@ internal sealed class GuestVsock(
         BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(36), HostCredit);
         BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(40), received);
         data.CopyTo(packet.AsSpan(HeaderSize));
-        _packets.Enqueue((ports, packet));
+        _packets.Enqueue((ports, packet, delivered));
         memory.WriteInt32(_irqAddress, memory.ReadInt32(_irqAddress) | VsockIrq);
     }
 
-    private void CloseConnection(Ports ports)
+    private void CloseConnection(Ports ports, bool orderly = false)
     {
         if (!_connections.Remove(ports, out var connection)) return;
         connection.Files?.Dispose();
         if (connection.Stream is { IsClosed: false } stream)
         {
-            stream.RemoteClosed(connection.Established
+            stream.RemoteClosed(orderly ? null : connection.Established
                 ? new IOException("The guest closed the vsock connection.")
                 : new GuestConnectionRefusedException());
         }
@@ -254,6 +275,8 @@ internal sealed class GuestVsock(
         public NineP? Files { get; init; }
         public VsockStream? Stream { get; init; }
         public bool Established;
+        public bool WriteShutdownQueued;
+        public uint PeerShutdown;
         public uint Sent, Received, Acknowledged, PeerCredit, PeerConsumed;
         public int ReplyOffset;
 

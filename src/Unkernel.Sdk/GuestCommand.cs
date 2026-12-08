@@ -1,13 +1,14 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Threading.Channels;
 
 namespace Unkernel.Sdk;
 
-// kwtty v1 over vsock, using the PIPES option from the pinned guest release.
+// kwtty v1 over vsock, using PIPES and CONNECT from the pinned guest release.
 internal static class GuestCommand
 {
     private const byte Open = 1, Data = 2, Exit = 4, Error = 5, Eof = 7, Stderr = 8;
-    private const byte Arg = 3, Cwd = 4, Pipes = 5;
+    private const byte Arg = 3, Cwd = 4, Pipes = 5, Connect = 6;
     private const int HeaderSize = 4;
     private const byte Critical = 1;
 
@@ -53,19 +54,8 @@ internal static class GuestCommand
     public static async Task<int> RunAsync(GuestControl control, byte[] open, Stream? input, Stream? output,
         Stream? error, CancellationToken cancellationToken)
     {
-        using var connection = control.Connect();
-        await connection.Connected.WaitAsync(cancellationToken).ConfigureAwait(false);
-        await connection.WriteAsync(open, cancellationToken).ConfigureAwait(false);
+        using var connection = await OpenAsync(control, open, features: 1, cancellationToken).ConfigureAwait(false);
         byte[] header = new byte[HeaderSize];
-        await connection.ReadExactlyAsync(header, cancellationToken).ConfigureAwait(false);
-        byte[] opened = new byte[BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(2))];
-        await connection.ReadExactlyAsync(opened, cancellationToken).ConfigureAwait(false);
-        if (header[0] == Error) throw RemoteError(opened);
-        if (header[0] != Open || opened.Length != 14 || BinaryPrimitives.ReadUInt16LittleEndian(opened) != 1 ||
-            (opened[2] & 1) == 0)
-        {
-            throw new IOException("The guest did not acknowledge kwtty v1 pipe mode.");
-        }
 
         using var piping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         Task writing = SendInputAsync(connection, input, piping.Token);
@@ -92,18 +82,60 @@ internal static class GuestCommand
         }
     }
 
+    public static Task<VsockStream> ConnectTcpAsync(GuestControl control, int port, CancellationToken cancellationToken)
+    {
+        Span<byte> payload = stackalloc byte[15];
+        payload.Clear();
+        payload[0] = 1;
+        payload[10] = Connect | 0x80;
+        payload[11] = 2;
+        BinaryPrimitives.WriteUInt16LittleEndian(payload[13..], checked((ushort)port));
+        return OpenAsync(control, Frame(Open, payload), features: 2, cancellationToken);
+    }
+
+    private static async Task<VsockStream> OpenAsync(GuestControl control, byte[] request, byte features,
+        CancellationToken cancellationToken)
+    {
+        var connection = control.Connect();
+        try
+        {
+            await connection.Connected.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await connection.WriteAsync(request, cancellationToken).ConfigureAwait(false);
+            byte[] header = new byte[HeaderSize];
+            await connection.ReadExactlyAsync(header, cancellationToken).ConfigureAwait(false);
+            byte[] reply = new byte[BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(2))];
+            await connection.ReadExactlyAsync(reply, cancellationToken).ConfigureAwait(false);
+            if (header[0] == Error) throw RemoteError(reply);
+            if (header[0] != Open || reply.Length != 14 || BinaryPrimitives.ReadUInt16LittleEndian(reply) != 1 ||
+                (reply[2] & features) != features)
+            {
+                throw new IOException("The guest did not acknowledge the requested kwtty v1 mode.");
+            }
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+    }
+
     private static async Task SendInputAsync(VsockStream connection, Stream? input, CancellationToken cancellationToken)
     {
-        if (input is not null)
+        try
         {
-            byte[] buffer = new byte[16 * 1024];
-            int count;
-            while ((count = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            if (input is not null)
             {
-                await connection.WriteAsync(Frame(Data, buffer.AsSpan(0, count)), cancellationToken).ConfigureAwait(false);
+                byte[] buffer = new byte[16 * 1024];
+                int count;
+                while ((count = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    await connection.WriteAsync(Frame(Data, buffer.AsSpan(0, count)), cancellationToken).ConfigureAwait(false);
+                }
             }
+            await connection.WriteAsync(Frame(Eof, []), cancellationToken).ConfigureAwait(false);
         }
-        await connection.WriteAsync(Frame(Eof, []), cancellationToken).ConfigureAwait(false);
+        catch (ChannelClosedException) when (connection.PeerReadClosed.IsCompleted) { }
     }
 
     private static async Task<int> ReadOutputAsync(VsockStream connection, byte[] header, Stream? output, Stream? error,
@@ -148,5 +180,5 @@ internal static class GuestCommand
     }
 
     private static IOException RemoteError(ReadOnlySpan<byte> payload) =>
-        new($"Linux could not run the command: {Encoding.UTF8.GetString(payload)}");
+        new($"kwtty: {Encoding.UTF8.GetString(payload)}");
 }

@@ -6,9 +6,9 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { stripVTControlCharacters } from 'node:util';
 
-const [, , dotnet, assembly, artifacts, logDirectory] = process.argv;
-if (!dotnet || !assembly || !artifacts || !logDirectory) {
-    throw new Error('Run this test through scripts/Verify.ps1.');
+const [, , artifacts, logDirectory, host, ...entryPoint] = process.argv;
+if (!host || !artifacts || !logDirectory) {
+    throw new Error('Run this test through Unkernel.Host --verify.');
 }
 
 const logRoot = realpathSync(logDirectory);
@@ -25,9 +25,9 @@ function quoteShell(value) {
 function startTerminal(args, scratch) {
     const env = { ...process.env, TERM: 'xterm' };
     if (process.platform === 'win32') {
-        const require = createRequire(join(logRoot, 'pty', 'package.json'));
+        const require = createRequire(import.meta.url);
         const pty = require('node-pty');
-        const terminal = pty.spawn(dotnet, args, {
+        const terminal = pty.spawn(host, args, {
             cols: 160, rows: 32, env: { ...env, TEMP: scratch, TMP: scratch }
         });
         terminal.onData(data => { transcript += data; });
@@ -35,7 +35,7 @@ function startTerminal(args, scratch) {
         return terminal;
     }
 
-    const command = 'exec ' + [dotnet, ...args].map(quoteShell).join(' ');
+    const command = 'exec ' + [host, ...args].map(quoteShell).join(' ');
     const terminal = spawn('script', ['-qef', '-c', command, '/dev/null'], {
         env: { ...env, SHELL: '/bin/sh', TMPDIR: scratch }
     });
@@ -90,7 +90,7 @@ try {
 
     const guestInput = "/input project's";
     const guestPath = quoteShell(guestInput);
-    session = startTerminal([assembly, '--interactive',
+    session = startTerminal([...entryPoint, '--interactive',
         '--mount', nested, '--at', '/work/out/nested', '--read-only',
         '--mount', legacy,
         '--mount', output, '--at', '/work/out',

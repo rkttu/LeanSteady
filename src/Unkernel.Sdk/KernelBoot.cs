@@ -57,7 +57,7 @@ internal static class KernelBoot
     public static void Run(Engine engine, Module module, string bootDirectory, string bootArguments,
         KernelScheduler scheduler, IReadOnlyDictionary<string, DirectoryExport> exports, bool inheritInput,
         Stream? console, GuestControl? control, Action<string> report, CancellationToken cancellationToken,
-        Func<IDisposable>? openTerminal = null)
+        Func<IDisposable>? openTerminal = null, bool enableNetwork = false)
     {
         report("Initializing guest memory and devices.");
         using var linker = new Linker(engine);
@@ -65,17 +65,17 @@ internal static class KernelBoot
         var wasi = new WasiConfiguration()
             .WithArgs("vmlinux", bootArguments)
             .WithPreopenedDirectory(bootDirectory, "/", mutable: false);
-        if (control is null)
-        {
-            wasi.WithInheritedStandardOutput().WithInheritedStandardError();
-            if (inheritInput)
-            {
-                wasi.WithInheritedStandardInput();
-            }
-        }
-        else if (console is not null)
+        if (console is not null)
         {
             wasi.WithStandardOutputCallback(console.Write).WithStandardErrorCallback(console.Write);
+        }
+        else if (control is null || inheritInput)
+        {
+            wasi.WithInheritedStandardOutput().WithInheritedStandardError();
+        }
+        if (inheritInput)
+        {
+            wasi.WithInheritedStandardInput();
         }
 
         store.SetWasiConfiguration(wasi);
@@ -83,12 +83,20 @@ internal static class KernelBoot
         const int GuestMemoryPages = 2048; // 128 MiB, separate from Asyncify memory.
         var guestMemory = new Memory(store, GuestMemoryPages, GuestMemoryPages);
         using var vsock = exports.Count > 0 || control is not null ? new GuestVsock(guestMemory, exports, control) : null;
-        if (control is not null)
-        {
-            control.Define(linker, guestMemory, vsock!);
-        }
+        if (enableNetwork) report("Starting the kwnet bridge.");
+        using var network = enableNetwork
+            ? GuestNetwork.Start(guestMemory, control is null ? null : control.Wake, cancellationToken)
+            : null;
         linker.Define("env", "memory", guestMemory);
-        DefineKernelImports(linker, module, scheduler, guestMemory, vsock);
+        if (control is not null && !inheritInput)
+        {
+            control.Define(linker, guestMemory, vsock!, network);
+        }
+        else if (network is not null || control is not null)
+        {
+            HostConsolePoll.Define(engine, store, linker, guestMemory, vsock, network);
+        }
+        DefineKernelImports(linker, module, scheduler, guestMemory, vsock, network);
 
         store.SetEpochDeadline(1);
         using var interrupt = cancellationToken.Register(engine.IncrementEpoch);
@@ -97,6 +105,7 @@ internal static class KernelBoot
             cancellationToken.ThrowIfCancellationRequested();
             var instance = linker.Instantiate(store, module);
             vsock?.Bind(instance);
+            network?.Bind(instance);
             report("Starting Linux.");
             using var terminal = openTerminal?.Invoke();
             scheduler.Run(instance);
@@ -107,7 +116,8 @@ internal static class KernelBoot
         }
     }
 
-    private static void DefineKernelImports(Linker linker, Module module, KernelScheduler scheduler, Memory guestMemory, GuestVsock? mount)
+    private static void DefineKernelImports(Linker linker, Module module, KernelScheduler scheduler, Memory guestMemory,
+        GuestVsock? mount, GuestNetwork? network)
     {
         const string ns = "unkernel";
         const int NoDevice = -19;
@@ -126,9 +136,12 @@ internal static class KernelBoot
         linker.DefineFunction(ns, "wasm_driver_block_reap", () => 0L);
         linker.DefineFunction(ns, "kw_host_jit_caps", () => 0);
         mount?.Define(linker, ns);
+        network?.Define(linker, ns);
         foreach (FunctionImport import in module.Imports.OfType<FunctionImport>())
         {
-            if (import.ModuleName != ns || (mount is not null && import.Name.StartsWith(GuestVsock.ImportPrefix, StringComparison.Ordinal)) || import.Name is
+            if (import.ModuleName != ns ||
+                (mount is not null && import.Name.StartsWith(GuestVsock.ImportPrefix, StringComparison.Ordinal)) ||
+                (network is not null && import.Name.StartsWith(GuestNetwork.ImportPrefix, StringComparison.Ordinal)) || import.Name is
                 "wasm_switch_to" or "wasm_snapshot_point" or "wasm_dump_stacktrace" or
                 "wasm_driver_console_size" or "wasm_driver_virtio_init" or "wasm_driver_block_info" or
                 "wasm_driver_block_reap" or "kw_host_jit_caps")

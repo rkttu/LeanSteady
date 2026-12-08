@@ -7,24 +7,119 @@ namespace Unkernel.Sdk;
 public sealed class UnkernelSession : IAsyncDisposable
 {
     private const string InitScript = "set -e\n/bin/mount -t proc proc /proc\n" +
-        "/bin/mount -t devtmpfs devtmpfs /dev\nexec /usr/bin/kwbox tty serve";
+        "/bin/mount -t devtmpfs devtmpfs /dev\n";
 
     private readonly GuestControl _control = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly CancellationToken _lifetime;
+    private readonly string _artifactDirectory;
     private readonly SemaphoreSlim _commands = new(1);
     private readonly object _gate = new();
+    private readonly List<UnkernelTcpForward> _forwards = new();
     private Task? _disposal;
+    private int _sshActive;
 
-    internal UnkernelSession(Engine engine, Module module, string bootDirectory, Stream? console, Action<string> report)
+    internal UnkernelSession(Engine engine, Module module, string bootDirectory, Stream? console, Action<string> report,
+        bool enableNetwork)
     {
         _lifetime = _stop.Token;
-        Completion = Task.Factory.StartNew(() => RunGuest(engine, module, bootDirectory, console, report),
+        _artifactDirectory = Path.GetDirectoryName(bootDirectory)!;
+        Completion = Task.Factory.StartNew(() => RunGuest(engine, module, bootDirectory, console, report, enableNetwork),
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
+
+    /// <summary>Starts a public-key-only SSH and SFTP server in Linux and forwards a host loopback port to it.</summary>
+    /// <param name="authorizedPublicKey">One OpenSSH public key line, such as the contents of an Ed25519 .pub file.</param>
+    /// <param name="hostPort">Port to bind on the host. Zero lets the OS choose a free port.</param>
+    /// <param name="cancellationToken">Cancels SSH startup. The session and returned server govern its lifetime.</param>
+    public async Task<UnkernelSshServer> StartSshAsync(string authorizedPublicKey, int hostPort = 0,
+        CancellationToken cancellationToken = default)
+    {
+        string key = GuestSsh.ValidateKey(authorizedPublicKey);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Interlocked.CompareExchange(ref _sshActive, 1, 0) != 0)
+        {
+            throw new InvalidOperationException("This Linux session already has an SSH server.");
+        }
+
+        UnkernelTcpForward? forward = null;
+        bool installing = false;
+        try
+        {
+            forward = ForwardTcp(GuestSsh.Port, hostPort);
+            using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime);
+            var (archive, hostKey) = await GuestSsh.CreateAsync(_artifactDirectory, key, startup.Token).ConfigureAwait(false);
+            using (archive)
+            using (var error = new MemoryStream())
+            {
+                installing = true;
+                int exitCode = await RunAsync("/bin/sh", ["-c", GuestSsh.StartScript], archive, standardError: error,
+                    cancellationToken: startup.Token).ConfigureAwait(false);
+                if (exitCode != 0)
+                {
+                    throw new IOException($"Guest SSH startup failed (exit {exitCode}). {Encoding.UTF8.GetString(error.ToArray()).TrimEnd()}");
+                }
+            }
+            return new UnkernelSshServer(forward, hostKey, StopSshAsync);
+        }
+        catch
+        {
+            try
+            {
+                if (forward is not null) await forward.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                if (installing)
+                {
+                    try { await StopSshAsync().ConfigureAwait(false); }
+                    catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException) { }
+                }
+                else
+                {
+                    Volatile.Write(ref _sshActive, 0);
+                }
+            }
+            throw;
+        }
+    }
+
+    private async Task StopSshAsync()
+    {
+        try
+        {
+            if (_lifetime.IsCancellationRequested) return;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            int exitCode = await GuestCommand.RunAsync(_control, GuestCommand.CreateOpen("/bin/sh", ["-c", GuestSsh.StopScript], null),
+                null, null, null, timeout.Token).ConfigureAwait(false);
+            if (exitCode != 0) throw new IOException($"Stopping the guest SSH server failed (exit {exitCode}).");
+        }
+        catch (Exception ex) when (_lifetime.IsCancellationRequested &&
+            ex is IOException or ObjectDisposedException or OperationCanceledException) { }
+        finally
+        {
+            Volatile.Write(ref _sshActive, 0);
+        }
     }
 
     /// <summary>Completes when Linux stops and reports unexpected guest failures.</summary>
     public Task Completion { get; }
+
+    /// <summary>Listens on host loopback and forwards TCP connections to the guest loopback over vsock.</summary>
+    /// <param name="guestPort">TCP port of the server in Linux.</param>
+    /// <param name="hostPort">TCP port to bind in the host. Zero lets the OS choose a free port.</param>
+    public UnkernelTcpForward ForwardTcp(int guestPort, int hostPort = 0)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposal is not null || _lifetime.IsCancellationRequested, this);
+            _forwards.RemoveAll(forward => forward.Completion.IsCompletedSuccessfully);
+            var forward = new UnkernelTcpForward(_control, guestPort, hostPort, _lifetime);
+            _forwards.Add(forward);
+            return forward;
+        }
+    }
 
     /// <summary>Runs a Linux program with independent binary streams and returns its exit code.</summary>
     /// <remarks>A session runs one command at a time. Null input sends EOF. Null output sinks discard bytes.
@@ -117,16 +212,20 @@ public sealed class UnkernelSession : IAsyncDisposable
         }
     }
 
-    private void RunGuest(Engine engine, Module module, string bootDirectory, Stream? console, Action<string> report)
+    private void RunGuest(Engine engine, Module module, string bootDirectory, Stream? console, Action<string> report,
+        bool enableNetwork)
     {
         using var control = _control;
         using var wake = _lifetime.Register(control.Wake);
         try
         {
             report("Preparing the guest boot environment.");
-            using var boot = MountBoot.Create(bootDirectory, InitScript);
+            const string loopback = "/bin/busybox ip link set lo up\n";
+            string script = InitScript + (enableNetwork ? GuestNetwork.SetupScript : loopback) + "exec /usr/bin/kwbox tty serve";
+            using var boot = MountBoot.Create(bootDirectory, script);
             KernelBoot.Run(engine, module, boot.DirectoryPath, MountBoot.BootArgs, new KernelScheduler(),
-                new Dictionary<string, DirectoryExport>(), inheritInput: false, console, control, report, _lifetime);
+                new Dictionary<string, DirectoryExport>(), inheritInput: false, console, control, report, _lifetime,
+                enableNetwork: enableNetwork);
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (WasmtimeException ex) when (ex.ExitCode == 0) { }
@@ -156,6 +255,13 @@ public sealed class UnkernelSession : IAsyncDisposable
         {
             // Completion exposes the guest failure even if it happened before disposal.
         }
-        _stop.Dispose();
+        try
+        {
+            await Task.WhenAll(_forwards.Select(forward => forward.DisposeAsync().AsTask())).ConfigureAwait(false);
+        }
+        finally
+        {
+            _stop.Dispose();
+        }
     }
 }

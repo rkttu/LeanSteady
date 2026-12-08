@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Unkernel.Host/Unkernel.Host.csproj" />
+  <Project Path="Unkernel.Sdk/Unkernel.Sdk.csproj" />
+</Solution>

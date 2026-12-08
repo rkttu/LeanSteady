@@ -12,7 +12,10 @@
   <ItemGroup>
     <PackageReference Include="Wasmtime" Version="50.0.1" />
     <InternalsVisibleTo Include="Unkernel.Host" />
-    <EmbeddedResource Include="../../scripts/asyncify-memory.wat" LogicalName="Unkernel.Sdk.AsyncifyMemory.wat" />
+    <EmbeddedResource Include="asyncify-memory.wat" LogicalName="Unkernel.Sdk.AsyncifyMemory.wat" />
+    <EmbeddedResource Include="Network/bridge.mjs;Network/package.json;Network/upstream/js/**/*.ts;Network/upstream/LICENSE-MIT" />
+    <Content Include="Network/upstream/LICENSE-MIT" Pack="true" PackagePath="licenses/"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="licenses/unkernel-MIT.txt" />
     <None Include="../../README.md;../../README.ko.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

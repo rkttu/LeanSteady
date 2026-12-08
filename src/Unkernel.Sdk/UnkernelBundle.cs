@@ -177,7 +177,7 @@ public static class UnkernelBundle
         }
     }
 
-    private static async Task DownloadAsync(string url, string path, string expectedHash, CancellationToken cancellationToken,
+    internal static async Task DownloadAsync(string url, string path, string expectedHash, CancellationToken cancellationToken,
         bool sha512 = false)
     {
         using (var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)

@@ -27,8 +27,7 @@ jobs:
         with:
           node-version: '24'
       - name: Prepare release ZIP and checksum
-        shell: pwsh
-        run: ./scripts/Prepare.ps1 -OutputDirectory .artifacts/kernel-build -BundlePath release/unkernel-kernel.zip
+        run: dotnet run --project src/Unkernel.Host -c Release -p:RestoreLockedMode=true -- --prepare .artifacts/kernel-build release/unkernel-kernel.zip
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: unkernel-kernel
@@ -70,9 +69,10 @@ jobs:
               throw 'Release bundle checksum mismatch.'
           }
           Expand-Archive -LiteralPath $file -DestinationPath .artifacts/verified-bundle
+      - name: Restore locked dependencies
+        run: dotnet restore src/Unkernel.slnx --locked-mode
       - name: Verify the CLI and SDK against the release files
-        shell: pwsh
-        run: ./scripts/Verify.ps1 -SkipPrepare -OutputDirectory .artifacts/verified-bundle
+        run: dotnet run --project src/Unkernel.Host -c Release --no-restore -- --verify --skip-prepare .artifacts/verified-bundle
 
   attach-release-assets:
     needs: verify

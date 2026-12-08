@@ -32,13 +32,13 @@ internal sealed class GuestControl : IDisposable
         }
     }
 
-    public void Define(Linker linker, Memory memory, GuestVsock vsock)
+    public void Define(Linker linker, Memory memory, GuestVsock vsock, GuestNetwork? network)
     {
         linker.AllowShadowing = true;
         linker.DefineFunction<int, int, int, int, int>("wasi_snapshot_preview1", "poll_oneoff", Poll);
         linker.DefineFunction("wasi_snapshot_preview1", "sched_yield", () =>
         {
-            vsock.Pump();
+            Pump();
             Thread.Yield();
             return 0;
         });
@@ -76,13 +76,19 @@ internal sealed class GuestControl : IDisposable
                     return 28;
                 }
             }
-            vsock.Pump();
-            if (timeoutNs >= 1_000_000 && vsock.ReadLength() == 0)
+            Pump();
+            if (timeoutNs >= 1_000_000 && vsock.ReadLength() == 0 && network?.HasFrames != true)
             {
                 _wake.WaitOne((int)Math.Min(timeoutNs / 1_000_000, 1000));
-                vsock.Pump();
+                Pump();
             }
             return 0;
+        }
+
+        void Pump()
+        {
+            vsock.Pump();
+            network?.Pump();
         }
     }
 
@@ -107,24 +113,49 @@ internal sealed class VsockStream(Action wake) : IDisposable
     private readonly Channel<byte[]> _outgoing = Channel.CreateBounded<byte[]>(
         new BoundedChannelOptions(4) { SingleReader = true, SingleWriter = true });
     private readonly TaskCompletionSource _connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _writeShutdown = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _peerReadClosed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private byte[] _current = [];
     private int _offset;
     private int _consumed;
     private int _closed;
+    private int _shutdownWrite;
 
     public Task Connected => _connected.Task;
     public bool IsClosed => Volatile.Read(ref _closed) != 0;
+    public bool WantsWriteShutdown => Volatile.Read(ref _shutdownWrite) != 0;
+    public Task PeerReadClosed => _peerReadClosed.Task;
     public uint Consumed => unchecked((uint)Volatile.Read(ref _consumed));
 
     public void Opened() => _connected.TrySetResult();
     public void Receive(byte[] bytes) => _incoming.Writer.TryWrite(bytes);
     public bool TryReadOutgoing(out byte[]? bytes) => _outgoing.Reader.TryRead(out bytes);
 
-    public void RemoteClosed(IOException error)
+    public void RemoteClosed(IOException? error)
     {
-        _connected.TrySetException(error);
+        if (error is not null) _connected.TrySetException(error);
         _incoming.Writer.TryComplete(error);
+        ReceiveReadShutdown();
     }
+
+    public void ReceiveWriteShutdown() => _incoming.Writer.TryComplete();
+
+    public void ReceiveReadShutdown()
+    {
+        _peerReadClosed.TrySetResult();
+        _outgoing.Writer.TryComplete();
+        _writeShutdown.TrySetResult();
+    }
+
+    public Task ShutdownWriteAsync(CancellationToken cancellationToken)
+    {
+        _outgoing.Writer.TryComplete();
+        Volatile.Write(ref _shutdownWrite, 1);
+        wake();
+        return _writeShutdown.Task.WaitAsync(cancellationToken);
+    }
+
+    public void DeliverWriteShutdown() => _writeShutdown.TrySetResult();
 
     public async ValueTask WriteAsync(byte[] bytes, CancellationToken cancellationToken)
     {
@@ -136,18 +167,30 @@ internal sealed class VsockStream(Action wake) : IDisposable
     {
         while (!destination.IsEmpty)
         {
-            if (_offset == _current.Length)
+            int count = await ReadAsync(destination, cancellationToken).ConfigureAwait(false);
+            if (count == 0) throw new EndOfStreamException("The guest closed the vsock stream before the frame ended.");
+            destination = destination[count..];
+        }
+    }
+
+    public async ValueTask<int> ReadAsync(Memory<byte> destination, CancellationToken cancellationToken)
+    {
+        if (destination.IsEmpty) return 0;
+        while (_offset == _current.Length)
+        {
+            if (!await _incoming.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false)) return 0;
+            if (_incoming.Reader.TryRead(out var chunk))
             {
-                _current = await _incoming.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                _current = chunk;
                 _offset = 0;
             }
-            int count = Math.Min(destination.Length, _current.Length - _offset);
-            _current.AsMemory(_offset, count).CopyTo(destination);
-            _offset += count;
-            destination = destination[count..];
-            Interlocked.Add(ref _consumed, count);
-            wake();
         }
+        int count = Math.Min(destination.Length, _current.Length - _offset);
+        _current.AsMemory(_offset, count).CopyTo(destination);
+        _offset += count;
+        Interlocked.Add(ref _consumed, count);
+        wake();
+        return count;
     }
 
     public void Dispose()

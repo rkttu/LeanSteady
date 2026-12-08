@@ -32,7 +32,7 @@ public sealed class UnkernelKernel : IAsyncDisposable
         string bootDirectory = Path.Combine(directory, "boot");
         if (!File.Exists(kernelPath) || !File.Exists(Path.Combine(bootDirectory, "initrd")))
         {
-            throw new FileNotFoundException($"No prepared kernel and initramfs in '{directory}'. Run scripts/Prepare.ps1.");
+            throw new FileNotFoundException($"No prepared kernel and initramfs in '{directory}'. Run Unkernel.Host --prepare or call UnkernelBundle.BuildAsync.");
         }
 
         report ??= _ => { };
@@ -61,7 +61,16 @@ public sealed class UnkernelKernel : IAsyncDisposable
     /// <param name="console">Receives Linux console bytes on the guest thread. The caller owns the stream.</param>
     /// <param name="startupTimeout">Time allowed for boot and the readiness check. Defaults to 30 seconds.</param>
     /// <param name="cancellationToken">Cancels startup. After startup the returned session owns its lifetime.</param>
-    public async Task<UnkernelSession> BootAsync(Stream? console = null, TimeSpan? startupTimeout = null,
+    public Task<UnkernelSession> BootAsync(Stream? console = null, TimeSpan? startupTimeout = null,
+        CancellationToken cancellationToken = default) =>
+        BootAsync(enableNetwork: false, console, startupTimeout, cancellationToken);
+
+    /// <summary>Starts Linux and waits until it can run commands.</summary>
+    /// <param name="enableNetwork">Connects kwnet to host sockets. Requires Node.js 24 or later on PATH.</param>
+    /// <param name="console">Receives Linux console bytes on the guest thread. The caller owns the stream.</param>
+    /// <param name="startupTimeout">Time allowed for boot and the readiness check. Defaults to 30 seconds.</param>
+    /// <param name="cancellationToken">Cancels startup. After startup the returned session owns its lifetime.</param>
+    public async Task<UnkernelSession> BootAsync(bool enableNetwork, Stream? console = null, TimeSpan? startupTimeout = null,
         CancellationToken cancellationToken = default)
     {
         if (console is { CanWrite: false }) throw new ArgumentException("The stream must be writable.", nameof(console));
@@ -76,7 +85,7 @@ public sealed class UnkernelKernel : IAsyncDisposable
             {
                 throw new InvalidOperationException("This kernel already has an active Linux session.");
             }
-            _active = session = new UnkernelSession(_engine, _module, _bootDirectory, console, _report);
+            _active = session = new UnkernelSession(_engine, _module, _bootDirectory, console, _report, enableNetwork);
         }
 
         try
@@ -107,8 +116,14 @@ public sealed class UnkernelKernel : IAsyncDisposable
 
     private async Task DisposeCoreAsync(UnkernelSession? session)
     {
-        if (session is not null) await session.DisposeAsync().ConfigureAwait(false);
-        _module.Dispose();
-        _engine.Dispose();
+        try
+        {
+            if (session is not null) await session.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _module.Dispose();
+            _engine.Dispose();
+        }
     }
 }

@@ -41,7 +41,7 @@ int exitCode = await linux.RunAsync("/bin/cat",
 
 소스 아카이브에는 Linux 원본 트리, unkernel 패치와 빌드 스크립트, BusyBox와 Alpine 빌드 입력, 게스트 도구와 드라이버 입력, 바이너리를 만든 LeanSteady 소스가 들어갑니다. `SOURCE-MANIFEST.json`에서 바이너리 ZIP의 SHA-256과 각 소스의 출처를 확인할 수 있습니다. 검증을 통과한 태그 실행은 파일 네 개를 같은 릴리스에 첨부합니다. 릴리스가 없으면 초안을 만들고, 브랜치에서 수동 실행하면 워크플로 산출물에 파일을 보관합니다. [소스 패키징](.github/scripts/kernel_sources.py), [unkernel 라이선스 고지](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/THIRD-PARTY.md), [GitHub 릴리스 관리](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
 
-로컬 Windows x64와 WSL Ubuntu x64에서 부팅과 SDK 검증을 통과했습니다. 소스 검증기는 대응하는 ZIP을 통과시켰고 체크섬이 유효해도 내용이 다른 ZIP은 거부했습니다. `actionlint` 검사를 통과했으며 모의 GitHub CLI로 초안 생성, 재실행, 일부 첨부 후 재시도, 기존 첨부 파일과 충돌할 때의 중단을 확인했습니다. 업스트림 커널의 전체 재컴파일과 GitHub에서의 릴리스 실행은 확인하지 못했습니다. [워크플로](.github/workflows/kernel-bundle.yml)
+2026년 12월 8일 GitHub Actions에서 빌드를 마쳤고 Ubuntu x64와 Windows x64에서 CLI와 SDK 검증을 통과했습니다. 태그 실행은 커널 ZIP과 대응 소스 아카이브, 각 SHA-256 파일을 검증용 릴리스 초안에 첨부했습니다. 초안에서 네 파일을 다시 내려받아 GitHub의 체크섬과 일치하는지 확인했습니다. 내려받은 소스 아카이브가 해당 커널 ZIP에 대응하는지도 확인했습니다. 이 실행에는 버전을 고정한 업스트림 Wasm 릴리스를 사용했습니다. [Actions 실행 결과](https://github.com/rkttu/LeanSteady/actions/runs/48069261375), [검증용 릴리스 초안](https://github.com/rkttu/LeanSteady/releases/tag/untagged-bcc3e793cc5cf3c6a9a7)
 
 ## SDK API로 커널 번들 수동 빌드
 

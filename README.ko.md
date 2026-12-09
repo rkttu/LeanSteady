@@ -313,6 +313,8 @@ Windows x64와 WSL Ubuntu x64에서 아래 네 ARM64 루트 파일 시스템을 
 
 Alpine 예제는 WSL Ubuntu x64에서도 부팅했습니다. Windows x64 Native AOT 게시본에서 설정 읽기, 다운로드, 부팅, 명령 입출력 왕복을 확인했습니다. 게시 과정에서 Wasmtime은 AOT 및 트리밍 분석 경고 `IL3053`과 `IL2104`를 출력했습니다. [Alpine SDK 예제](samples/AlpineDemo.cs)
 
+관련 파일을 변경하는 PR이나 `main` 푸시가 들어오면 GitHub Actions가 Ubuntu와 Windows에서 카탈로그의 rootfs를 모두 검증합니다. 워크플로를 수동으로 실행할 수도 있습니다. 각 러너는 지정한 버전의 커널 번들을 준비하고 아카이브 다운로드와 체크섬, 게스트 아키텍처와 명령 출력을 확인합니다. [루트 파일 시스템 검증 워크플로](.github/workflows/rootfs.yml)
+
 ## 디스크 캐시 재사용 측정
 
 두 환경에서 같은 Release 호스트 DLL과 Wasm 커널, initramfs를 사용했습니다. 환경마다 빈 캐시로 시작해 같은 산출물 디렉터리에서 자동 부팅을 별도 `dotnet` 프로세스로 세 번 실행했습니다. 커널 로드 시간은 호스트의 `Kernel loaded in` 로그에서 읽었고, Linux 첫 로그까지의 시간은 프로세스를 시작할 때부터 측정했습니다.

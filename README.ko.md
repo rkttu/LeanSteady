@@ -2,7 +2,7 @@
 
 [English](README.md) | [자주 묻는 질문](FAQ.ko.md)
 
-`leansteady` CLI와 `LeanSteady.Sdk`로 Linux 배포판을 WebAssembly에서 부팅할 수 있습니다. LeanSteady는 .NET 10, Wasmtime 50.0.1, unkernel `v0.3.0-261202-b033dc7`을 사용합니다. 번들에 포함된 AArch64 BusyBox 환경을 실행하거나 Debian, Alpine, Fedora의 ARM64 rootfs를 가져와 부팅할 수 있습니다. [unkernel 릴리스](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet 패키지](https://www.nuget.org/packages/Wasmtime/50.0.1)
+`leansteady` CLI와 `LeanSteady.Sdk`로 Linux 배포판을 WebAssembly에서 부팅할 수 있습니다. LeanSteady는 .NET 10, Wasmtime 50.0.1, unkernel `v0.3.0-261202-b033dc7`을 사용합니다. 번들에 포함된 AArch64 BusyBox 환경을 실행하거나 Debian, Alpine, Fedora, Ubuntu의 ARM64 rootfs를 가져와 부팅할 수 있습니다. [unkernel 릴리스](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet 패키지](https://www.nuget.org/packages/Wasmtime/50.0.1)
 
 **개발 진행 중.** API와 CLI 옵션 등 세부 사양은 사전 예고 없이 바뀔 수 있습니다.
 
@@ -99,7 +99,7 @@ Debian 셸에서 `cat /etc/os-release`와 `dpkg --print-architecture`를 실행�
 
 ## SDK에서 루트 파일 시스템 부팅
 
-`BootRootfsAsync`는 Debian, Alpine, Fedora의 ARM64 루트 파일 시스템 이미지나 아카이브로 부팅합니다. 게스트 명령 서비스가 응답하면 `LeanSteadySession`을 반환합니다. 기존 `BootDebianAsync` 호출은 `BootRootfsAsync`로 바꿀 수 있습니다. `imagePath`를 생략하면 CLI의 `--debian` 옵션과 같은 기본 이미지 캐시를 사용합니다. [SDK 부팅 API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
+`BootRootfsAsync`는 Debian, Alpine, Fedora, Ubuntu의 ARM64 루트 파일 시스템 이미지나 아카이브로 부팅합니다. 게스트 명령 서비스가 응답하면 `LeanSteadySession`을 반환합니다. 기존 `BootDebianAsync` 호출은 `BootRootfsAsync`로 바꿀 수 있습니다. `imagePath`를 생략하면 CLI의 `--debian` 옵션과 같은 기본 이미지 캐시를 사용합니다. [SDK 부팅 API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
 
 ```csharp
 await using var kernel = await LeanSteadyKernel.CompileAsync(".artifacts");
@@ -111,7 +111,7 @@ await linux.ReadFileAsync("/etc/os-release", Console.OpenStandardOutput());
 
 ## Rootfs 아카이브 부팅
 
-CLI와 SDK는 Debian, Alpine, Fedora ARM64 rootfs의 `.tar`, `.tar.gz`, `.tgz`를 불러옵니다. gzip tar 형식의 Debian `.wsl`도 지원합니다. `/etc`, `/usr`, `/bin/sh`에 해당하는 경로가 아카이브 루트에서 시작하는 파일을 사용합니다. 커널 번들을 준비한 뒤 CLI에 아카이브 경로를 지정합니다. [Alpine ARM64 minirootfs](https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/), [Debian WSL 배포 파일](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172), [Fedora Minimal 컨테이너 이미지](https://quay.io/repository/fedora/fedora-minimal)
+CLI와 SDK는 Debian, Alpine, Fedora, Ubuntu의 ARM64 rootfs를 `.tar`, `.tar.gz`, `.tgz`로 불러옵니다. gzip tar 형식의 Debian `.wsl`도 지원합니다. `/etc`, `/usr`, `/bin/sh`에 해당하는 경로가 아카이브 루트에서 시작하는 파일을 사용합니다. 커널 번들을 준비한 뒤 CLI에 아카이브 경로를 지정합니다. [Alpine ARM64 minirootfs](https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/), [Debian WSL 배포 파일](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172), [Fedora Minimal 컨테이너 이미지](https://quay.io/repository/fedora/fedora-minimal)
 
 ```powershell
 dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --rootfs ./alpine-minirootfs-3.24.4-aarch64.tar.gz
@@ -123,6 +123,8 @@ tar에서 부팅할 때는 unkernel이 로그인 셸과 SDK 명령 서비스를 
 
 업스트림 `alpine.erofs`의 로그인 셸은 일반 사용자로 시작합니다. 이 이미지의 게스트는 `/usr/local/sbin/poweroff`로 종료합니다. 호스트 디렉터리를 마운트한 뒤에도 게스트 파일 권한이 적용됩니다. 게스트의 root 권한으로 쓰는 명령은 업스트림 이미지에서 `sudo -n`으로 실행할 수 있습니다. [unkernel Alpine 부팅 구성](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/guest/distro/alpine/rootfs/etc/inittab)
 
+Ubuntu는 `ubuntu-base-24.04.5-base-arm64.tar.gz`와 같은 ARM64 Ubuntu Base 아카이브로 부팅할 수 있습니다. CLI의 `--interactive --rootfs` 또는 SDK의 `imagePath`에 내려받은 파일을 그대로 전달합니다. 게스트에서 `dpkg --print-architecture`를 실행하면 `arm64`를 확인할 수 있습니다. [Ubuntu Base 24.04 LTS 다운로드](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/)
+
 ## Fedora ARM64 루트 파일 시스템 내보내기
 
 Podman을 사용할 수 있는 POSIX 셸에서 다음 명령을 실행하면 Fedora Minimal 44의 파일 시스템을 tar로 내보낼 수 있습니다. 생성한 `./fedora-44-aarch64-rootfs.tar` 경로를 `--interactive --rootfs`나 `BootRootfsAsync(imagePath: ...)`에 전달합니다. [Fedora Minimal 컨테이너 이미지](https://quay.io/repository/fedora/fedora-minimal), [Podman 내보내기](https://docs.podman.io/en/latest/markdown/podman-export.1.html)
@@ -133,14 +135,15 @@ podman export --output ./fedora-44-aarch64-rootfs.tar "$container"
 podman rm "$container"
 ```
 
-## Debian, Alpine, Fedora 실행 예제
+## 루트 파일 시스템 실행 예제
 
-저장소 루트에서 다음 파일 기반 앱을 실행하면 `/etc/os-release`를 읽고 게스트 아키텍처를 출력하며 명령 입출력을 확인할 수 있습니다. Debian 예제는 이미지 경로를 생략하면 기본 이미지를 사용합니다. Unix에서는 shebang으로 각 `.cs` 파일을 직접 실행할 수 있습니다. [Debian 예제](samples/DebianDemo.cs), [Alpine 예제](samples/AlpineDemo.cs), [Fedora 예제](samples/FedoraDemo.cs)
+저장소 루트에서 다음 파일 기반 앱을 실행하면 `/etc/os-release`를 읽고 게스트 아키텍처를 출력하며 명령 입출력을 확인할 수 있습니다. Debian 예제는 이미지 경로를 생략하면 기본 이미지를 사용합니다. Unix에서는 shebang으로 각 `.cs` 파일을 직접 실행할 수 있습니다. [Debian 예제](samples/DebianDemo.cs), [Alpine 예제](samples/AlpineDemo.cs), [Fedora 예제](samples/FedoraDemo.cs), [Ubuntu 예제](samples/UbuntuDemo.cs)
 
 ```sh
 dotnet run --file samples/DebianDemo.cs -- .artifacts
 dotnet run --file samples/AlpineDemo.cs -- .artifacts ./alpine-minirootfs-3.24.4-aarch64.tar.gz
 dotnet run --file samples/FedoraDemo.cs -- .artifacts ./fedora-44-aarch64-rootfs.tar
+dotnet run --file samples/UbuntuDemo.cs -- .artifacts ./ubuntu-base-24.04.5-base-arm64.tar.gz
 ```
 
 ## BusyBox 셸의 외부 네트워크 접속
@@ -228,6 +231,8 @@ Windows x64에서는 Debian 공식 ARM64 `.wsl` 파일을, WSL Ubuntu x64에서�
 Windows x64와 WSL Ubuntu x64에서 Alpine 3.24.4 ARM64 minirootfs 아카이브와 같은 unkernel 릴리스의 Alpine EROFS 이미지로 부팅했습니다. SDK로 바이너리 명령 입출력과 파일 왕복을 확인했습니다. CLI에서는 로그인 셸, 읽기 전용 및 쓰기 가능한 호스트 마운트, 포워딩한 포트의 HTTP 응답을 확인했습니다. [Alpine ARM64 minirootfs](https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/), [unkernel 릴리스](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7)
 
 Windows x64와 WSL Ubuntu x64에서 SDK와 CLI로 Fedora Minimal 44 ARM64 루트 파일 시스템을 부팅했습니다. SDK 예제는 `/etc/os-release`를 읽고 RPM에서 `aarch64`를 확인했으며 명령 입력과 출력을 왕복했습니다. 대화형 CLI에서는 읽기 전용 및 쓰기 가능한 호스트 마운트와 포워딩한 TCP 포트의 HTTP 응답을 확인했습니다. [Fedora Minimal 컨테이너 이미지](https://quay.io/repository/fedora/fedora-minimal), [Fedora 예제](samples/FedoraDemo.cs)
+
+Windows x64와 WSL Ubuntu x64에서 SDK와 CLI로 Ubuntu Base 24.04.5 LTS와 26.04.1 LTS의 ARM64 루트 파일 시스템을 각각 부팅했습니다. SDK 예제에서는 배포판, 아키텍처와 명령 입출력을 확인했습니다. CLI에서는 읽기 전용 마운트와 쓰기 가능한 마운트를 확인했고 포워딩한 TCP 포트에서 게스트의 HTTP 응답을 받았습니다. [Ubuntu Base 24.04 LTS](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/), [Ubuntu Base 26.04 LTS](https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release/), [Ubuntu 예제](samples/UbuntuDemo.cs)
 
 ## 디스크 캐시 재사용 측정
 

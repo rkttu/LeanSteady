@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) | [FAQ](FAQ.md)
 
-Boot Linux distributions in WebAssembly from the `leansteady` CLI or `LeanSteady.Sdk`. LeanSteady uses .NET 10, Wasmtime 50.0.1 and unkernel `v0.3.0-261202-b033dc7`. It boots the bundled AArch64 BusyBox environment and can import Debian, Alpine, and Fedora ARM64 root filesystems. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
+Boot Linux distributions in WebAssembly from the `leansteady` CLI or `LeanSteady.Sdk`. LeanSteady uses .NET 10, Wasmtime 50.0.1 and unkernel `v0.3.0-261202-b033dc7`. It boots the bundled AArch64 BusyBox environment and can import Debian, Alpine, Fedora, and Ubuntu ARM64 root filesystems. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
 
 **Active development.** APIs, CLI options and implementation details may change without notice.
 
@@ -99,7 +99,7 @@ At the Debian shell, try `cat /etc/os-release` and `dpkg --print-architecture`. 
 
 ## Booting a root filesystem from the SDK
 
-`BootRootfsAsync` boots from a root filesystem image or archive, waits for the guest command service and returns a `LeanSteadySession`. It replaces `BootDebianAsync`. The current implementation supports Debian, Alpine, and Fedora ARM64 root filesystems. Omitting `imagePath` selects the cached upstream Debian image used by the CLI's `--debian` option. [SDK boot API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
+`BootRootfsAsync` boots from a root filesystem image or archive, waits for the guest command service and returns a `LeanSteadySession`. It replaces `BootDebianAsync`. The current implementation supports Debian, Alpine, Fedora, and Ubuntu ARM64 root filesystems. Omitting `imagePath` selects the cached upstream Debian image used by the CLI's `--debian` option. [SDK boot API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
 
 ```csharp
 await using var kernel = await LeanSteadyKernel.CompileAsync(".artifacts");
@@ -111,7 +111,7 @@ Root filesystem sessions support `RunAsync`, `ReadFileAsync`, `WriteFileAsync` a
 
 ## Booting from a rootfs archive
 
-The CLI and SDK accept Debian, Alpine, and Fedora ARM64 root filesystems as `.tar`, `.tar.gz` or `.tgz` archives. Debian's gzip tar `.wsl` files also work. The archive root contains paths such as `etc`, `usr` and `bin/sh`. With the kernel bundle prepared, pass the archive path to the CLI. [Alpine ARM64 minirootfs](https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/), [Debian WSL distribution files](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172), [Fedora Minimal container image](https://quay.io/repository/fedora/fedora-minimal)
+The CLI and SDK accept Debian, Alpine, Fedora, and Ubuntu ARM64 root filesystems as `.tar`, `.tar.gz` or `.tgz` archives. Debian's gzip tar `.wsl` files also work. The archive root contains paths such as `etc`, `usr` and `bin/sh`. With the kernel bundle prepared, pass the archive path to the CLI. [Alpine ARM64 minirootfs](https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/), [Debian WSL distribution files](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172), [Fedora Minimal container image](https://quay.io/repository/fedora/fedora-minimal)
 
 ```powershell
 dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --rootfs ./alpine-minirootfs-3.24.4-aarch64.tar.gz
@@ -123,6 +123,8 @@ For archive boots, unkernel starts the login shell and SDK command service. Ente
 
 The upstream `alpine.erofs` image starts its regular login user. Run `/usr/local/sbin/poweroff` to shut down that image. Guest permissions apply to host mounts. A write that requires guest root privileges can use `sudo -n` with the upstream image. [unkernel Alpine boot configuration](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/guest/distro/alpine/rootfs/etc/inittab)
 
+For Ubuntu, download an ARM64 Ubuntu Base archive such as `ubuntu-base-24.04.5-base-arm64.tar.gz`. Pass it directly to `--interactive --rootfs` or use it as the SDK's `imagePath`. In the guest, `dpkg --print-architecture` reports `arm64`. [Ubuntu Base 24.04 LTS downloads](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/)
+
 ## Exporting a Fedora ARM64 root filesystem
 
 Run these commands in a POSIX shell with Podman to export the Fedora Minimal 44 filesystem as a tar archive. Pass `./fedora-44-aarch64-rootfs.tar` to `--interactive --rootfs` or `BootRootfsAsync(imagePath: ...)`. [Fedora Minimal container image](https://quay.io/repository/fedora/fedora-minimal), [Podman export](https://docs.podman.io/en/latest/markdown/podman-export.1.html)
@@ -133,14 +135,15 @@ podman export --output ./fedora-44-aarch64-rootfs.tar "$container"
 podman rm "$container"
 ```
 
-## Debian, Alpine, and Fedora samples
+## Root filesystem samples
 
-From the repository root, run a file-based app against your prepared kernel and root filesystem. Each sample reads `/etc/os-release`, prints the guest architecture and pipes input through a guest command. The Debian sample can omit the image path to use the default Debian image. On Unix, the shebang lets you execute each `.cs` file directly with the same arguments. [Debian sample](samples/DebianDemo.cs), [Alpine sample](samples/AlpineDemo.cs), [Fedora sample](samples/FedoraDemo.cs)
+From the repository root, run a file-based app against your prepared kernel and root filesystem. Each sample reads `/etc/os-release`, prints the guest architecture and pipes input through a guest command. The Debian sample can omit the image path to use the default Debian image. On Unix, the shebang lets you execute each `.cs` file directly with the same arguments. [Debian sample](samples/DebianDemo.cs), [Alpine sample](samples/AlpineDemo.cs), [Fedora sample](samples/FedoraDemo.cs), [Ubuntu sample](samples/UbuntuDemo.cs)
 
 ```sh
 dotnet run --file samples/DebianDemo.cs -- .artifacts
 dotnet run --file samples/AlpineDemo.cs -- .artifacts ./alpine-minirootfs-3.24.4-aarch64.tar.gz
 dotnet run --file samples/FedoraDemo.cs -- .artifacts ./fedora-44-aarch64-rootfs.tar
+dotnet run --file samples/UbuntuDemo.cs -- .artifacts ./ubuntu-base-24.04.5-base-arm64.tar.gz
 ```
 
 ## Guest network access through kwnet
@@ -228,6 +231,8 @@ The Host and SDK booted the official Debian ARM64 `.wsl` archive on Windows x64 
 Alpine 3.24.4 ARM64 booted from a minirootfs archive and the matching unkernel EROFS image on Windows x64 and WSL Ubuntu x64. The SDK round-tripped binary command input and files. The CLI verified login, read-only and writable host mounts, and HTTP over a forwarded port. [Alpine ARM64 minirootfs](https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/), [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7)
 
 The Fedora Minimal 44 ARM64 root filesystem booted through the SDK and CLI on Windows x64 and WSL Ubuntu x64. The SDK sample read `/etc/os-release`, reported `aarch64` through RPM and round-tripped command input. The interactive CLI checked read-only and writable host mounts and received a guest HTTP response over a forwarded TCP port. [Fedora Minimal container image](https://quay.io/repository/fedora/fedora-minimal), [Fedora sample](samples/FedoraDemo.cs)
+
+Ubuntu Base 24.04.5 LTS and 26.04.1 LTS ARM64 both booted through the SDK and CLI on Windows x64 and WSL Ubuntu x64. The SDK sample checked the distribution and architecture and round-tripped command input. The CLI verified read-only and writable host mounts and received a guest HTTP response over a forwarded TCP port. [Ubuntu Base 24.04 LTS](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/), [Ubuntu Base 26.04 LTS](https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release/), [Ubuntu sample](samples/UbuntuDemo.cs)
 
 ## Disk cache reuse measurements
 

@@ -12,4 +12,4 @@ WSL은 Windows에 Linux 배포판을 통합합니다. WSL 2는 Windows가 관리
 
 ## 루트 파일 시스템 가져오기와 세션 수명
 
-WSL의 `--import` 명령은 이름을 지정해 배포판을 설치합니다. LeanSteady는 Debian, Alpine, Fedora, Ubuntu의 호환되는 ARM64 아카이브로 현재 세션을 부팅할 수 있습니다. Debian의 gzip 압축 `.wsl` 파일, Alpine의 minirootfs tar, Fedora Minimal에서 내보낸 파일 시스템, Ubuntu Base 아카이브를 사용할 수 있습니다. 호환되는 EROFS와 ext4 루트 파일 시스템 이미지도 지원합니다. LeanSteady는 입력을 읽기 전용으로 열고 게스트의 루트 파일 시스템 변경 사항을 메모리에 보관합니다. 쓰기를 허용한 호스트 마운트에 기록한 파일은 호스트에 남습니다. [WSL 가져오기 문서](https://learn.microsoft.com/ko-kr/windows/wsl/use-custom-distro), [LeanSteady rootfs 아카이브 부팅](README.ko.md#rootfs-아카이브-부팅), [호스트 디렉터리 마운트](README.ko.md#호스트-디렉터리별-마운트-경로와-읽기-전용-설정)
+WSL의 `--import` 명령은 이름을 지정해 배포판을 설치합니다. LeanSteady는 호환되는 ARM64 루트 파일 시스템 아카이브로 현재 세션을 부팅합니다. Debian의 gzip 압축 `.wsl` 파일, Ubuntu Base 아카이브, 컨테이너에서 내보낸 파일 시스템을 사용할 수 있습니다. 호환되는 EROFS와 ext4 루트 파일 시스템 이미지도 지원합니다. LeanSteady는 입력을 읽기 전용으로 열고 게스트의 루트 파일 시스템 변경 사항을 메모리에 보관합니다. 쓰기를 허용한 호스트 마운트에 기록한 파일은 호스트에 남습니다. [WSL 가져오기 문서](https://learn.microsoft.com/ko-kr/windows/wsl/use-custom-distro), [LeanSteady rootfs 아카이브 부팅](README.ko.md#rootfs-아카이브-부팅), [호스트 디렉터리 마운트](README.ko.md#호스트-디렉터리별-마운트-경로와-읽기-전용-설정)

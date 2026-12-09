@@ -2,7 +2,7 @@
 
 [English](README.md) | [자주 묻는 질문](FAQ.ko.md)
 
-`leansteady` CLI와 `LeanSteady.Sdk`로 Linux 배포판을 WebAssembly에서 부팅할 수 있습니다. LeanSteady는 .NET 10, Wasmtime 50.0.1, unkernel `v0.3.0-261202-b033dc7`을 사용합니다. 번들에 포함된 AArch64 BusyBox 환경을 실행하거나 Debian, Alpine, Fedora, Ubuntu의 ARM64 rootfs를 가져와 부팅할 수 있습니다. [unkernel 릴리스](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet 패키지](https://www.nuget.org/packages/Wasmtime/50.0.1)
+`leansteady` CLI와 `LeanSteady.Sdk`로 Linux 배포판을 WebAssembly에서 부팅할 수 있습니다. LeanSteady는 .NET 10, Wasmtime 50.0.1, unkernel `v0.3.0-261202-b033dc7`을 사용합니다. 번들에 포함된 AArch64 BusyBox 환경과 Debian, Alpine, Fedora, Ubuntu, openSUSE, Azure Linux 4.0, Arch Linux ARM, Kali, Gentoo의 ARM64 rootfs를 부팅할 수 있습니다. [unkernel 릴리스](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet 패키지](https://www.nuget.org/packages/Wasmtime/50.0.1)
 
 **개발 진행 중.** API와 CLI 옵션 등 세부 사양은 사전 예고 없이 바뀔 수 있습니다.
 
@@ -99,7 +99,7 @@ Debian 셸에서 `cat /etc/os-release`와 `dpkg --print-architecture`를 실행�
 
 ## SDK에서 루트 파일 시스템 부팅
 
-`BootRootfsAsync`는 Debian, Alpine, Fedora, Ubuntu의 ARM64 루트 파일 시스템 이미지나 아카이브로 부팅합니다. 게스트 명령 서비스가 응답하면 `LeanSteadySession`을 반환합니다. 기존 `BootDebianAsync` 호출은 `BootRootfsAsync`로 바꿀 수 있습니다. `imagePath`를 생략하면 CLI의 `--debian` 옵션과 같은 기본 이미지 캐시를 사용합니다. [SDK 부팅 API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
+`BootRootfsAsync`는 ARM64 루트 파일 시스템 이미지나 아카이브로 부팅합니다. 게스트 명령 서비스가 응답하면 `LeanSteadySession`을 반환합니다. 기존 `BootDebianAsync` 호출은 `BootRootfsAsync`로 바꿀 수 있습니다. `imagePath`를 생략하면 CLI의 `--debian` 옵션과 같은 기본 이미지 캐시를 사용합니다. [SDK 부팅 API](src/LeanSteady.Sdk/LeanSteadyKernel.cs)
 
 ```csharp
 await using var kernel = await LeanSteadyKernel.CompileAsync(".artifacts");
@@ -111,7 +111,7 @@ await linux.ReadFileAsync("/etc/os-release", Console.OpenStandardOutput());
 
 ## Rootfs 아카이브 부팅
 
-CLI와 SDK는 Debian, Alpine, Fedora, Ubuntu의 ARM64 rootfs를 `.tar`, `.tar.gz`, `.tgz`로 불러옵니다. gzip tar 형식의 Debian `.wsl`도 지원합니다. `/etc`, `/usr`, `/bin/sh`에 해당하는 경로가 아카이브 루트에서 시작하는 파일을 사용합니다. 커널 번들을 준비한 뒤 CLI에 아카이브 경로를 지정합니다. [Alpine ARM64 minirootfs](https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/), [Debian WSL 배포 파일](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172), [Fedora Minimal 컨테이너 이미지](https://quay.io/repository/fedora/fedora-minimal)
+CLI와 SDK는 지원하는 ARM64 rootfs를 `.tar`, `.tar.gz`, `.tgz`로 불러옵니다. gzip tar 형식의 Debian `.wsl`도 지원합니다. `/etc`, `/usr`, `/bin/sh`에 해당하는 경로가 아카이브 루트에서 시작하는 파일을 사용합니다. 커널 번들을 준비한 뒤 CLI에 아카이브 경로를 지정합니다. [Alpine ARM64 minirootfs](https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/), [Debian WSL 배포 파일](https://github.com/microsoft/WSL/blob/master/distributions/DistributionInfo.json#L160-L172), [Fedora Minimal 컨테이너 이미지](https://quay.io/repository/fedora/fedora-minimal)
 
 ```powershell
 dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --rootfs ./alpine-minirootfs-3.24.4-aarch64.tar.gz
@@ -135,15 +135,39 @@ podman export --output ./fedora-44-aarch64-rootfs.tar "$container"
 podman rm "$container"
 ```
 
+## openSUSE, Azure Linux, Arch, Kali, Gentoo의 ARM64 rootfs 준비
+
+아래에서 준비한 아카이브를 CLI의 `--interactive --rootfs <경로>`나 SDK의 `BootRootfsAsync`에 전달합니다. 컨테이너 이미지는 Fedora 내보내기 절차에서 이미지 참조와 출력 파일 이름을 바꿔 사용할 수 있습니다.
+
+| 배포판 | ARM64 배포원 | 예제 아카이브 이름 |
+| --- | --- | --- |
+| openSUSE Tumbleweed | `registry.opensuse.org/opensuse/tumbleweed:latest` [openSUSE 레지스트리](https://registry.opensuse.org/) | `opensuse-arm64-rootfs.tar` |
+| Azure Linux 4.0 | `mcr.microsoft.com/azurelinux/core:4` [Microsoft 이미지 문서](https://learn.microsoft.com/en-us/azure/azure-linux/container-images-overview) | `azurelinux-4-arm64-rootfs.tar` |
+| Kali Linux | `docker.io/kalilinux/kali-rolling:latest` [Kali 이미지](https://www.kali.org/docs/containers/official-kalilinux-docker-images/) | `kali-arm64-rootfs.tar` |
+| Arch Linux ARM | 범용 AArch64 아카이브 [Arch Linux ARM 다운로드](https://archlinuxarm.org/platforms/armv8/generic) | `arch-arm64-rootfs.tar` |
+| Gentoo | ARM64 OpenRC Stage 3 [Gentoo 배포 파일](https://distfiles-cdn.gentoo.org/releases/arm64/autobuilds/current-stage3-arm64-openrc/) | `gentoo-arm64-rootfs.tar` |
+
+범용 Arch Linux ARM 아카이브에는 보드용 커널과 펌웨어가 들어 있습니다. 두 디렉터리를 제외한 유저랜드를 GNU 형식 tar로 복사하면 메모리 가져오기 한도에 맞출 수 있습니다. 이 복사본은 파일 소유권과 권한 비트를 보존하며 PAX 확장 속성은 제외합니다. `bsdtar`를 사용하거나 Windows의 `tar.exe`에 같은 옵션을 지정합니다. Gentoo Stage 3는 `.tar.xz` 압축을 풀어 tar로 준비합니다.
+
+```sh
+bsdtar --format=gnutar -cf arch-arm64-rootfs.tar --exclude './boot' --exclude './usr/lib/firmware' "@ArchLinuxARM-aarch64-latest.tar.gz"
+xz -dc stage3-arm64-openrc-20261206T234605Z.tar.xz > gentoo-arm64-rootfs.tar
+```
+
 ## 루트 파일 시스템 실행 예제
 
-저장소 루트에서 다음 파일 기반 앱을 실행하면 `/etc/os-release`를 읽고 게스트 아키텍처를 출력하며 명령 입출력을 확인할 수 있습니다. Debian 예제는 이미지 경로를 생략하면 기본 이미지를 사용합니다. Unix에서는 shebang으로 각 `.cs` 파일을 직접 실행할 수 있습니다. [Debian 예제](samples/DebianDemo.cs), [Alpine 예제](samples/AlpineDemo.cs), [Fedora 예제](samples/FedoraDemo.cs), [Ubuntu 예제](samples/UbuntuDemo.cs)
+저장소 루트에서 다음 파일 기반 앱을 실행하면 `/etc/os-release`를 읽고 게스트 아키텍처를 출력하며 명령 입출력을 확인할 수 있습니다. Debian 예제는 이미지 경로를 생략하면 기본 이미지를 사용합니다. Unix에서는 shebang으로 각 `.cs` 파일을 직접 실행할 수 있습니다.
 
 ```sh
 dotnet run --file samples/DebianDemo.cs -- .artifacts
 dotnet run --file samples/AlpineDemo.cs -- .artifacts ./alpine-minirootfs-3.24.4-aarch64.tar.gz
 dotnet run --file samples/FedoraDemo.cs -- .artifacts ./fedora-44-aarch64-rootfs.tar
 dotnet run --file samples/UbuntuDemo.cs -- .artifacts ./ubuntu-base-24.04.5-base-arm64.tar.gz
+dotnet run --file samples/OpenSuseDemo.cs -- .artifacts ./opensuse-arm64-rootfs.tar
+dotnet run --file samples/AzureLinuxDemo.cs -- .artifacts ./azurelinux-4-arm64-rootfs.tar
+dotnet run --file samples/ArchDemo.cs -- .artifacts ./arch-arm64-rootfs.tar
+dotnet run --file samples/KaliDemo.cs -- .artifacts ./kali-arm64-rootfs.tar
+dotnet run --file samples/GentooDemo.cs -- .artifacts ./gentoo-arm64-rootfs.tar
 ```
 
 ## BusyBox 셸의 외부 네트워크 접속
@@ -233,6 +257,27 @@ Windows x64와 WSL Ubuntu x64에서 Alpine 3.24.4 ARM64 minirootfs 아카이브�
 Windows x64와 WSL Ubuntu x64에서 SDK와 CLI로 Fedora Minimal 44 ARM64 루트 파일 시스템을 부팅했습니다. SDK 예제는 `/etc/os-release`를 읽고 RPM에서 `aarch64`를 확인했으며 명령 입력과 출력을 왕복했습니다. 대화형 CLI에서는 읽기 전용 및 쓰기 가능한 호스트 마운트와 포워딩한 TCP 포트의 HTTP 응답을 확인했습니다. [Fedora Minimal 컨테이너 이미지](https://quay.io/repository/fedora/fedora-minimal), [Fedora 예제](samples/FedoraDemo.cs)
 
 Windows x64와 WSL Ubuntu x64에서 SDK와 CLI로 Ubuntu Base 24.04.5 LTS와 26.04.1 LTS의 ARM64 루트 파일 시스템을 각각 부팅했습니다. SDK 예제에서는 배포판, 아키텍처와 명령 입출력을 확인했습니다. CLI에서는 읽기 전용 마운트와 쓰기 가능한 마운트를 확인했고 포워딩한 TCP 포트에서 게스트의 HTTP 응답을 받았습니다. [Ubuntu Base 24.04 LTS](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/), [Ubuntu Base 26.04 LTS](https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release/), [Ubuntu 예제](samples/UbuntuDemo.cs)
+
+Windows x64와 WSL Ubuntu x64에서 아래 ARM64 루트 파일 시스템을 모두 SDK와 CLI로 부팅했습니다. 각 파일 기반 예제에서 `aarch64`와 명령 입출력을 확인했습니다. CLI에서는 읽기 전용 및 쓰기 가능한 마운트, 포워딩한 TCP 포트의 HTTP 응답, 정상 종료를 확인했습니다. 두 환경에서 BusyBox 회귀 검증도 통과했습니다.
+
+| 배포판 | 검증한 루트 파일 시스템 |
+| --- | --- |
+| openSUSE Tumbleweed | 컨테이너 스냅샷 `20261203` [openSUSE 레지스트리](https://registry.opensuse.org/) |
+| Azure Linux 4.0 | `azurelinux/core:4` [Microsoft 이미지 문서](https://learn.microsoft.com/en-us/azure/azure-linux/container-images-overview) |
+| Arch Linux ARM | 2026년 8월 5일자 범용 AArch64 아카이브의 유저랜드 [Arch Linux ARM 다운로드](https://archlinuxarm.org/platforms/armv8/generic) |
+| Kali Linux Rolling | `VERSION_ID=2026.4` 컨테이너 [Kali 이미지](https://www.kali.org/docs/containers/official-kalilinux-docker-images/) |
+| Gentoo | OpenRC Stage 3 `20261206T234605Z` [Gentoo 배포 파일](https://distfiles-cdn.gentoo.org/releases/arm64/autobuilds/20261206T234605Z/) |
+
+## RHEL 계열 ARM64 rootfs 부팅 검토
+
+WSL Ubuntu x64에서 임시 LeanSteady 빌드로 아래 네 컨테이너의 ARM64 파일 시스템을 부팅했습니다. 임시 빌드에서 각 배포판의 `ID`를 허용한 뒤 `uname`과 RPM으로 `aarch64`를 확인하고 명령 입출력을 왕복했습니다.
+
+| 게스트에서 확인한 배포판 | 이미지 참조 | `/etc/os-release`의 `ID` |
+| --- | --- | --- |
+| Oracle Linux Server 9.9 | `docker.io/library/oraclelinux:9-slim` [Oracle 이미지 문서](https://docs.oracle.com/en/operating-systems/oracle-linux/docker/docker-WorkingWithContainersandImages.html) | `ol` |
+| CentOS Stream 9 | `quay.io/centos/centos:stream9` [CentOS 레지스트리](https://quay.io/repository/centos/centos) | `centos` |
+| AlmaLinux 9.9 | `quay.io/almalinuxorg/9-minimal:latest` [AlmaLinux 이미지 문서](https://wiki.almalinux.org/containers/docker-images) | `almalinux` |
+| Rocky Linux 9.9 | `quay.io/rockylinux/rockylinux:9-minimal` [Rocky Linux 레지스트리](https://quay.io/repository/rockylinux/rockylinux) | `rocky` |
 
 ## 디스크 캐시 재사용 측정
 

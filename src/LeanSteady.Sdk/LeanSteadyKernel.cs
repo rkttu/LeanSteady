@@ -75,8 +75,8 @@ public sealed class LeanSteadyKernel : IAsyncDisposable
         BootCoreAsync(enableNetwork, console, startupTimeout ?? TimeSpan.FromSeconds(30), null, cancellationToken);
 
     /// <summary>Boots Linux from a root filesystem image or archive and waits for the guest command service.</summary>
-    /// <param name="imagePath">Path to a Debian, Alpine, Fedora, or Ubuntu ARM64 rootfs archive (.tar, .tar.gz, .tgz, .wsl)
-    /// or a compatible unkernel EROFS or ext4 image labelled kwroot.
+    /// <param name="imagePath">Path to a supported ARM64 rootfs archive (.tar, .tar.gz, .tgz, .wsl)
+    /// or a compatible unkernel EROFS or ext4 image labelled kwroot. See the README for supported distributions.
     /// Null downloads and caches the pinned upstream Debian image.</param>
     /// <param name="enableNetwork">Connects kwnet to host sockets. Requires Node.js 24 or later on PATH.</param>
     /// <param name="console">Receives Linux console bytes on the guest thread. The caller owns the stream.</param>

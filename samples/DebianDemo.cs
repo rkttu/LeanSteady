@@ -1,10 +1,14 @@
 #!/usr/bin/env -S dotnet --
 #:property TargetFramework=net10.0
 #:property PublishAot=false
+#:property UseRootfsCatalog=true
 #:project ../src/LeanSteady.Sdk/LeanSteady.Sdk.csproj
 
 using System.Text;
 using LeanSteady.Sdk;
+
+if (await RootfsCatalog.TryDownloadAsync("debian", args))
+    return;
 
 string artifacts = args.Length > 0 ? args[0] : ".artifacts";
 string? image = args.Length > 1 ? args[1] : null;

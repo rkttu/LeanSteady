@@ -2,7 +2,7 @@
 
 [English](README.md) | [자주 묻는 질문](FAQ.ko.md)
 
-`leansteady` CLI와 `LeanSteady.Sdk`로 Linux 배포판을 WebAssembly에서 부팅할 수 있습니다. LeanSteady는 .NET 10, Wasmtime 50.0.1, unkernel `v0.3.0-261202-b033dc7`을 사용합니다. 번들에 포함된 AArch64 BusyBox 환경과 Debian, Alpine, Fedora, Ubuntu, openSUSE, Azure Linux 4.0, Arch Linux ARM, Kali, Gentoo의 ARM64 rootfs를 부팅할 수 있습니다. [unkernel 릴리스](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet 패키지](https://www.nuget.org/packages/Wasmtime/50.0.1)
+`leansteady` CLI와 `LeanSteady.Sdk`로 Linux 배포판을 WebAssembly에서 부팅할 수 있습니다. LeanSteady는 .NET 10, Wasmtime 50.0.1, unkernel `v0.3.0-261202-b033dc7`을 사용합니다. 번들에 포함된 AArch64 BusyBox 환경과 Debian, Alpine, Fedora, Ubuntu, openSUSE, Azure Linux 4.0, Arch Linux ARM, Kali, Gentoo, Oracle Linux, CentOS Stream, AlmaLinux, Rocky Linux의 ARM64 rootfs를 부팅할 수 있습니다. [unkernel 릴리스](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet 패키지](https://www.nuget.org/packages/Wasmtime/50.0.1)
 
 **개발 진행 중.** API와 CLI 옵션 등 세부 사양은 사전 예고 없이 바뀔 수 있습니다.
 
@@ -154,6 +154,30 @@ bsdtar --format=gnutar -cf arch-arm64-rootfs.tar --exclude './boot' --exclude '.
 xz -dc stage3-arm64-openrc-20261206T234605Z.tar.xz > gentoo-arm64-rootfs.tar
 ```
 
+## RHEL 계열 ARM64 컨테이너 내보내기
+
+아래 이미지 참조와 출력 파일 이름으로 Fedora와 같은 내보내기 절차를 실행합니다. 생성한 tar를 CLI의 `--interactive --rootfs <경로>` 또는 SDK의 `BootRootfsAsync(imagePath: ...)`에 전달합니다. [Fedora 내보내기 절차](#fedora-arm64-루트-파일-시스템-내보내기)
+
+| 배포판 | ARM64 이미지 참조 | 예제 아카이브 이름 |
+| --- | --- | --- |
+| Oracle Linux | `docker.io/library/oraclelinux:9-slim` [Oracle 이미지 문서](https://docs.oracle.com/en/operating-systems/oracle-linux/docker/docker-WorkingWithContainersandImages.html) | `oracle-linux-9-arm64-rootfs.tar` |
+| CentOS Stream | `quay.io/centos/centos:stream9` [CentOS 레지스트리](https://quay.io/repository/centos/centos) | `centos-stream-9-arm64-rootfs.tar` |
+| AlmaLinux | `quay.io/almalinuxorg/9-minimal:latest` [AlmaLinux 이미지 문서](https://wiki.almalinux.org/containers/docker-images) | `almalinux-9-arm64-rootfs.tar` |
+| Rocky Linux | `quay.io/rockylinux/rockylinux:9-minimal` [Rocky Linux 레지스트리](https://quay.io/repository/rockylinux/rockylinux) | `rocky-linux-9-arm64-rootfs.tar` |
+
+## 예제용 루트 파일 시스템 다운로드
+
+예제에서 공통으로 읽는 설정 파일에 2026년 12월 9일 기준 ARM64 rootfs 다운로드 URL, 저장할 파일 이름, SHA-256 체크섬을 모았습니다. 예제에 `--download`를 지정하면 `<아티팩트 디렉터리>/rootfs/<배포판>/`에 파일을 내려받거나 체크섬이 일치하는 파일을 재사용한 뒤 경로를 출력합니다. Kali와 Oracle Linux는 익명 Docker Hub 토큰으로 지정한 레지스트리 레이어를 받습니다. 예제는 `Utf8JsonReader`로 설정을 읽고, 빌드와 게시 과정에서 설정 파일을 실행 파일 옆에 복사합니다. [루트 파일 시스템 설정](samples/rootfs.json), [Docker 레지스트리 인증](https://docs.docker.com/reference/api/registry/auth/)
+
+Alpine을 내려받은 뒤 같은 예제에 파일 경로를 전달하면 부팅할 수 있습니다.
+
+```sh
+dotnet run --file samples/AlpineDemo.cs -- .artifacts --download
+dotnet run --file samples/AlpineDemo.cs -- .artifacts .artifacts/rootfs/alpine/alpine-minirootfs-3.25.0-aarch64.tar.gz
+```
+
+Arch Linux ARM 미러는 같은 URL에서 최신 아카이브를 제공합니다. 미러가 새 파일을 배포하면 해당 아카이브를 확인한 뒤 설정 파일의 체크섬을 갱신합니다. Arch Linux ARM과 Gentoo는 다음 문서에 나온 절차로 아카이브를 준비한 뒤 예제에 전달합니다. [Arch Linux ARM과 Gentoo 준비 절차](#opensuse-azure-linux-arch-kali-gentoo의-arm64-rootfs-준비)
+
 ## 루트 파일 시스템 실행 예제
 
 저장소 루트에서 다음 파일 기반 앱을 실행하면 `/etc/os-release`를 읽고 게스트 아키텍처를 출력하며 명령 입출력을 확인할 수 있습니다. Debian 예제는 이미지 경로를 생략하면 기본 이미지를 사용합니다. Unix에서는 shebang으로 각 `.cs` 파일을 직접 실행할 수 있습니다.
@@ -168,6 +192,10 @@ dotnet run --file samples/AzureLinuxDemo.cs -- .artifacts ./azurelinux-4-arm64-r
 dotnet run --file samples/ArchDemo.cs -- .artifacts ./arch-arm64-rootfs.tar
 dotnet run --file samples/KaliDemo.cs -- .artifacts ./kali-arm64-rootfs.tar
 dotnet run --file samples/GentooDemo.cs -- .artifacts ./gentoo-arm64-rootfs.tar
+dotnet run --file samples/OracleLinuxDemo.cs -- .artifacts ./oracle-linux-9-arm64-rootfs.tar
+dotnet run --file samples/CentOSStreamDemo.cs -- .artifacts ./centos-stream-9-arm64-rootfs.tar
+dotnet run --file samples/AlmaLinuxDemo.cs -- .artifacts ./almalinux-9-arm64-rootfs.tar
+dotnet run --file samples/RockyLinuxDemo.cs -- .artifacts ./rocky-linux-9-arm64-rootfs.tar
 ```
 
 ## BusyBox 셸의 외부 네트워크 접속
@@ -268,16 +296,22 @@ Windows x64와 WSL Ubuntu x64에서 아래 ARM64 루트 파일 시스템을 모�
 | Kali Linux Rolling | `VERSION_ID=2026.4` 컨테이너 [Kali 이미지](https://www.kali.org/docs/containers/official-kalilinux-docker-images/) |
 | Gentoo | OpenRC Stage 3 `20261206T234605Z` [Gentoo 배포 파일](https://distfiles-cdn.gentoo.org/releases/arm64/autobuilds/20261206T234605Z/) |
 
-## RHEL 계열 ARM64 rootfs 부팅 검토
+## RHEL 계열 ARM64 rootfs 부팅 검증
 
-WSL Ubuntu x64에서 임시 LeanSteady 빌드로 아래 네 컨테이너의 ARM64 파일 시스템을 부팅했습니다. 임시 빌드에서 각 배포판의 `ID`를 허용한 뒤 `uname`과 RPM으로 `aarch64`를 확인하고 명령 입출력을 왕복했습니다.
+Windows x64와 WSL Ubuntu x64에서 아래 네 ARM64 루트 파일 시스템을 SDK와 CLI로 부팅했습니다. Windows에서는 gzip으로 압축한 tar를 사용했고 WSL에서는 압축하지 않은 tar를 사용했습니다. 각 샘플은 `/etc/os-release`를 읽고 `uname`과 RPM에서 `aarch64`를 확인했으며 명령 입출력을 왕복했습니다. 대화형 CLI에서는 읽기 전용 및 쓰기 가능한 호스트 마운트, 포워딩한 TCP 포트의 HTTP 응답, 종료 코드 `0`을 확인했습니다. 두 환경에서 BusyBox 회귀 검증도 통과했습니다. [ARM64 이미지 참조](#rhel-계열-arm64-컨테이너-내보내기)
 
-| 게스트에서 확인한 배포판 | 이미지 참조 | `/etc/os-release`의 `ID` |
+| 게스트에서 확인한 배포판 | `/etc/os-release`의 `ID` | SDK 예제 |
 | --- | --- | --- |
-| Oracle Linux Server 9.9 | `docker.io/library/oraclelinux:9-slim` [Oracle 이미지 문서](https://docs.oracle.com/en/operating-systems/oracle-linux/docker/docker-WorkingWithContainersandImages.html) | `ol` |
-| CentOS Stream 9 | `quay.io/centos/centos:stream9` [CentOS 레지스트리](https://quay.io/repository/centos/centos) | `centos` |
-| AlmaLinux 9.9 | `quay.io/almalinuxorg/9-minimal:latest` [AlmaLinux 이미지 문서](https://wiki.almalinux.org/containers/docker-images) | `almalinux` |
-| Rocky Linux 9.9 | `quay.io/rockylinux/rockylinux:9-minimal` [Rocky Linux 레지스트리](https://quay.io/repository/rockylinux/rockylinux) | `rocky` |
+| Oracle Linux Server 9.9 | `ol` | [OracleLinuxDemo.cs](samples/OracleLinuxDemo.cs) |
+| CentOS Stream 9 | `centos` | [CentOSStreamDemo.cs](samples/CentOSStreamDemo.cs) |
+| AlmaLinux 9.9 | `almalinux` | [AlmaLinuxDemo.cs](samples/AlmaLinuxDemo.cs) |
+| Rocky Linux 9.9 | `rocky` | [RockyLinuxDemo.cs](samples/RockyLinuxDemo.cs) |
+
+## 예제용 루트 파일 시스템 다운로드 및 부팅 검증
+
+설정 파일에 등록한 파일 13종의 SHA-256 체크섬을 확인했습니다. 11종은 배포원에서 내려받았고 Arch Linux ARM과 Gentoo는 체크섬이 일치하는 로컬 사본을 재사용했습니다. Windows x64에서 13종을 모두 부팅해 `aarch64` 출력과 명령 입출력 왕복을 확인했습니다. Arch Linux ARM과 Gentoo는 준비 절차를 거친 tar로 부팅했습니다. 체크섬에 일치하지 않는 다운로드를 거부하고 임시 파일을 삭제하는 동작도 확인했습니다. [루트 파일 시스템 설정](samples/rootfs.json)
+
+Alpine 예제는 WSL Ubuntu x64에서도 부팅했습니다. Windows x64 Native AOT 게시본에서 설정 읽기, 다운로드, 부팅, 명령 입출력 왕복을 확인했습니다. 게시 과정에서 Wasmtime은 AOT 및 트리밍 분석 경고 `IL3053`과 `IL2104`를 출력했습니다. [Alpine SDK 예제](samples/AlpineDemo.cs)
 
 ## 디스크 캐시 재사용 측정
 

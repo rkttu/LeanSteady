@@ -1,0 +1,8 @@
+<Project>
+  <ItemGroup Condition="'$(UseRootfsCatalog)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)RootfsCatalog.cs" />
+    <Content Include="$(MSBuildThisFileDirectory)rootfs.json"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

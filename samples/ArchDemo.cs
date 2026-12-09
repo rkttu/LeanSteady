@@ -1,14 +1,18 @@
 #!/usr/bin/env -S dotnet --
 #:property TargetFramework=net10.0
 #:property PublishAot=false
+#:property UseRootfsCatalog=true
 #:project ../src/LeanSteady.Sdk/LeanSteady.Sdk.csproj
 
 using System.Text;
 using LeanSteady.Sdk;
 
+if (await RootfsCatalog.TryDownloadAsync("arch", args))
+    return 0;
+
 if (args is not [var artifacts, var imagePath])
 {
-    Console.Error.WriteLine("Usage: ArchDemo.cs <artifact-directory> <arch-rootfs-path>");
+    Console.Error.WriteLine("Usage: ArchDemo.cs <artifact-directory> <rootfs-path|--download>");
     return 2;
 }
 

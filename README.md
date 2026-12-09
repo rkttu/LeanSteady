@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) | [FAQ](FAQ.md)
 
-Boot Linux distributions in WebAssembly from the `leansteady` CLI or `LeanSteady.Sdk`. LeanSteady uses .NET 10, Wasmtime 50.0.1 and unkernel `v0.3.0-261202-b033dc7`. It boots the bundled AArch64 BusyBox environment and imports Debian, Alpine, Fedora, Ubuntu, openSUSE, Azure Linux 4.0, Arch Linux ARM, Kali, and Gentoo ARM64 root filesystems. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
+Boot Linux distributions in WebAssembly from the `leansteady` CLI or `LeanSteady.Sdk`. LeanSteady uses .NET 10, Wasmtime 50.0.1 and unkernel `v0.3.0-261202-b033dc7`. It boots the bundled AArch64 BusyBox environment and imports ARM64 root filesystems from Debian, Alpine, Fedora, Ubuntu, openSUSE, Azure Linux 4.0, Arch Linux ARM, Kali, Gentoo, Oracle Linux, CentOS Stream, AlmaLinux, and Rocky Linux. [unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261202-b033dc7), [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
 
 **Active development.** APIs, CLI options and implementation details may change without notice.
 
@@ -154,6 +154,30 @@ bsdtar --format=gnutar -cf arch-arm64-rootfs.tar --exclude './boot' --exclude '.
 xz -dc stage3-arm64-openrc-20261206T234605Z.tar.xz > gentoo-arm64-rootfs.tar
 ```
 
+## RHEL-family ARM64 container exports
+
+Use the same export procedure as Fedora with the image reference and output name below. Pass the resulting tar to `--interactive --rootfs <path>` or `BootRootfsAsync(imagePath: ...)`. [Fedora export procedure](#exporting-a-fedora-arm64-root-filesystem)
+
+| Distribution | ARM64 image reference | Example archive name |
+| --- | --- | --- |
+| Oracle Linux | `docker.io/library/oraclelinux:9-slim` [Oracle image documentation](https://docs.oracle.com/en/operating-systems/oracle-linux/docker/docker-WorkingWithContainersandImages.html) | `oracle-linux-9-arm64-rootfs.tar` |
+| CentOS Stream | `quay.io/centos/centos:stream9` [CentOS registry](https://quay.io/repository/centos/centos) | `centos-stream-9-arm64-rootfs.tar` |
+| AlmaLinux | `quay.io/almalinuxorg/9-minimal:latest` [AlmaLinux image documentation](https://wiki.almalinux.org/containers/docker-images) | `almalinux-9-arm64-rootfs.tar` |
+| Rocky Linux | `quay.io/rockylinux/rockylinux:9-minimal` [Rocky Linux registry](https://quay.io/repository/rockylinux/rockylinux) | `rocky-linux-9-arm64-rootfs.tar` |
+
+## Downloading sample root filesystems
+
+The samples share a catalog of ARM64 root filesystems checked on December 9, 2026. Each entry specifies the download URL, local file name and SHA-256 checksum. Run a sample with `--download` to fetch or reuse the verified file under `<artifact-directory>/rootfs/<distribution>/` and print its path. Kali and Oracle Linux use anonymous Docker Hub tokens for their pinned registry layers. The samples read the catalog with `Utf8JsonReader`, and builds and publishes copy it alongside the app. [Root filesystem catalog](samples/rootfs.json), [Docker registry authentication](https://docs.docker.com/reference/api/registry/auth/)
+
+Download Alpine and pass the resulting path to the same sample to boot it.
+
+```sh
+dotnet run --file samples/AlpineDemo.cs -- .artifacts --download
+dotnet run --file samples/AlpineDemo.cs -- .artifacts .artifacts/rootfs/alpine/alpine-minirootfs-3.25.0-aarch64.tar.gz
+```
+
+The Arch Linux ARM mirror uses a moving URL. If it publishes a new tarball, check the new archive and update the catalog checksum. Prepare the Arch Linux ARM and Gentoo downloads before passing them to the boot samples. [Arch Linux ARM and Gentoo preparation](#arm64-archives-for-opensuse-azure-linux-arch-kali-and-gentoo)
+
 ## Root filesystem samples
 
 From the repository root, run a file-based app against your prepared kernel and root filesystem. Each sample reads `/etc/os-release`, prints the guest architecture and pipes input through a guest command. The Debian sample can omit the image path to use the default Debian image. On Unix, the shebang lets you execute each `.cs` file directly with the same arguments.
@@ -168,6 +192,10 @@ dotnet run --file samples/AzureLinuxDemo.cs -- .artifacts ./azurelinux-4-arm64-r
 dotnet run --file samples/ArchDemo.cs -- .artifacts ./arch-arm64-rootfs.tar
 dotnet run --file samples/KaliDemo.cs -- .artifacts ./kali-arm64-rootfs.tar
 dotnet run --file samples/GentooDemo.cs -- .artifacts ./gentoo-arm64-rootfs.tar
+dotnet run --file samples/OracleLinuxDemo.cs -- .artifacts ./oracle-linux-9-arm64-rootfs.tar
+dotnet run --file samples/CentOSStreamDemo.cs -- .artifacts ./centos-stream-9-arm64-rootfs.tar
+dotnet run --file samples/AlmaLinuxDemo.cs -- .artifacts ./almalinux-9-arm64-rootfs.tar
+dotnet run --file samples/RockyLinuxDemo.cs -- .artifacts ./rocky-linux-9-arm64-rootfs.tar
 ```
 
 ## Guest network access through kwnet
@@ -268,16 +296,22 @@ The five ARM64 inputs below booted through the SDK and CLI on Windows x64 and WS
 | Kali Linux Rolling | Container with `VERSION_ID=2026.4` [Kali images](https://www.kali.org/docs/containers/official-kalilinux-docker-images/) |
 | Gentoo | OpenRC Stage 3 `20261206T234605Z` [Gentoo builds](https://distfiles-cdn.gentoo.org/releases/arm64/autobuilds/20261206T234605Z/) |
 
-## RHEL-family ARM64 rootfs feasibility
+## RHEL-family ARM64 rootfs boot verification
 
-A temporary LeanSteady build tested the four ARM64 container filesystems below on WSL Ubuntu x64. All four booted, reported `aarch64` from `uname` and RPM, and passed a command pipe round trip. The temporary build enabled each distribution's `ID` for this feasibility check.
+The four ARM64 root filesystems below booted through the SDK and CLI on Windows x64 and WSL Ubuntu x64. Windows used gzip-compressed tar archives. WSL used plain tar archives. Each sample read `/etc/os-release`, reported `aarch64` from `uname` and RPM, and round-tripped command input. The interactive CLI checked read-only and writable host mounts, HTTP over a forwarded TCP port, and exit code `0`. BusyBox regression checks passed on both hosts. [ARM64 image references](#rhel-family-arm64-container-exports)
 
-| Distribution identified in the guest | Image reference | `/etc/os-release` `ID` |
+| Distribution identified in the guest | `/etc/os-release` `ID` | SDK sample |
 | --- | --- | --- |
-| Oracle Linux Server 9.9 | `docker.io/library/oraclelinux:9-slim` [Oracle image documentation](https://docs.oracle.com/en/operating-systems/oracle-linux/docker/docker-WorkingWithContainersandImages.html) | `ol` |
-| CentOS Stream 9 | `quay.io/centos/centos:stream9` [CentOS registry](https://quay.io/repository/centos/centos) | `centos` |
-| AlmaLinux 9.9 | `quay.io/almalinuxorg/9-minimal:latest` [AlmaLinux image documentation](https://wiki.almalinux.org/containers/docker-images) | `almalinux` |
-| Rocky Linux 9.9 | `quay.io/rockylinux/rockylinux:9-minimal` [Rocky Linux registry](https://quay.io/repository/rockylinux/rockylinux) | `rocky` |
+| Oracle Linux Server 9.9 | `ol` | [OracleLinuxDemo.cs](samples/OracleLinuxDemo.cs) |
+| CentOS Stream 9 | `centos` | [CentOSStreamDemo.cs](samples/CentOSStreamDemo.cs) |
+| AlmaLinux 9.9 | `almalinux` | [AlmaLinuxDemo.cs](samples/AlmaLinuxDemo.cs) |
+| Rocky Linux 9.9 | `rocky` | [RockyLinuxDemo.cs](samples/RockyLinuxDemo.cs) |
+
+## Root filesystem catalog verification
+
+All 13 catalog files matched their SHA-256 checksums. The download checks fetched 11 files and reused verified local copies of the Arch Linux ARM and Gentoo archives. All 13 samples booted on Windows x64, reported `aarch64` and passed command pipe round trips. Arch Linux ARM and Gentoo used their prepared tar archives for boot. An intentional checksum mismatch rejected the download and removed the partial file. [Root filesystem catalog](samples/rootfs.json)
+
+The Alpine sample also booted on WSL Ubuntu x64. Its Windows x64 Native AOT build read the catalog, downloaded the image, booted it and passed the pipe round trip. Wasmtime emitted AOT and trimming analysis warnings `IL3053` and `IL2104` during publish. [Alpine SDK sample](samples/AlpineDemo.cs)
 
 ## Disk cache reuse measurements
 

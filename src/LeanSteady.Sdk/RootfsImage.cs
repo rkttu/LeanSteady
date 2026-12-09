@@ -3,9 +3,11 @@ namespace LeanSteady.Sdk;
 internal sealed record RootfsImage(string ImagePath, RootfsArchive? Archive = null) : IDisposable
 {
     public const string BootArguments = "console=hvc0 rdinit=/init";
-    public const string SupportedDistributions = "Debian, Alpine, Fedora, Ubuntu, openSUSE, Azure Linux 4.0, Arch Linux ARM, Kali, or Gentoo";
+    public const string SupportedDistributions = "Debian, Alpine, Fedora, Ubuntu, openSUSE, Azure Linux 4.0, Arch Linux ARM, Kali, Gentoo, " +
+        "Oracle Linux, CentOS Stream, AlmaLinux, or Rocky Linux";
     public const string CheckCommand = ". /etc/os-release && case \"$ID\" in " +
-        "debian|alpine|fedora|ubuntu|opensuse|opensuse-leap|opensuse-tumbleweed|arch|archarm|kali|gentoo) : ;; " +
+        "debian|alpine|fedora|ubuntu|opensuse|opensuse-leap|opensuse-tumbleweed|arch|archarm|kali|gentoo|" +
+        "ol|centos|almalinux|rocky) : ;; " +
         "azurelinux) [ \"$VERSION_ID\" = 4.0 ] ;; *) false ;; esac";
     private const string DebianImageName = "debian.erofs";
     private const string DebianImageSha256 = "3287d779063081d036e1e616ef0b41c601736ad46ad778ad048644a26eaa7450";

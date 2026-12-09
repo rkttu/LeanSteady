@@ -1,0 +1,67 @@
+{
+  "almalinux": {
+    "url": "https://quay.io/v2/almalinuxorg/9-minimal/blobs/sha256:d1a76bb6101489d71ff0f8ba95ed7f035fdafda4ec860a8061c3d90421056328",
+    "fileName": "almalinux-9-minimal-arm64.tar.gz",
+    "sha256": "d1a76bb6101489d71ff0f8ba95ed7f035fdafda4ec860a8061c3d90421056328"
+  },
+  "alpine": {
+    "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-3.25.0-aarch64.tar.gz",
+    "fileName": "alpine-minirootfs-3.25.0-aarch64.tar.gz",
+    "sha256": "d5b86450b26f7c28fd3a9384615e5b7054d1fb16addcabd8444478598dfb7672"
+  },
+  "arch": {
+    "url": "https://fl.us.mirror.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz",
+    "fileName": "ArchLinuxARM-aarch64-latest.tar.gz",
+    "sha256": "42a4eeaa038994ffd31fa173256ef2f0ef511358eeb41b9ea1f8626391b9b319"
+  },
+  "azurelinux": {
+    "url": "https://mcr.microsoft.com/v2/azurelinux/core/blobs/sha256:a8fe06a0535b6c96d68554f884d3bcc4ad0fb6ed5bb748c3bb2667ab6cbda6d8",
+    "fileName": "azurelinux-4-core-arm64.tar.gz",
+    "sha256": "a8fe06a0535b6c96d68554f884d3bcc4ad0fb6ed5bb748c3bb2667ab6cbda6d8"
+  },
+  "centosstream": {
+    "url": "https://quay.io/v2/centos/centos/blobs/sha256:62807df97557dd4456b31f3ffb65cb2025031a3ac83910bd209d749ce0b3b44c",
+    "fileName": "centos-stream-9-arm64.tar.gz",
+    "sha256": "62807df97557dd4456b31f3ffb65cb2025031a3ac83910bd209d749ce0b3b44c"
+  },
+  "debian": {
+    "url": "https://github.com/pithings/unkernel/releases/download/v0.3.0-261202-b033dc7/debian.erofs",
+    "fileName": "debian.erofs",
+    "sha256": "3287d779063081d036e1e616ef0b41c601736ad46ad778ad048644a26eaa7450"
+  },
+  "fedora": {
+    "url": "https://registry.fedoraproject.org/v2/fedora-minimal/blobs/sha256:03ddf13c88d9bcfa8ca65e32a1b0e763b3104a21e8100f649b7f6f4df0f36781",
+    "fileName": "fedora-minimal-44-aarch64.tar.gz",
+    "sha256": "03ddf13c88d9bcfa8ca65e32a1b0e763b3104a21e8100f649b7f6f4df0f36781"
+  },
+  "gentoo": {
+    "url": "https://distfiles-cdn.gentoo.org/releases/arm64/autobuilds/20261206T234605Z/stage3-arm64-openrc-20261206T234605Z.tar.xz",
+    "fileName": "stage3-arm64-openrc-20261206T234605Z.tar.xz",
+    "sha256": "c1bf40f63dede198d419c0995c3fb62c70857efaf165c250a0ed6fc16fe5fafa"
+  },
+  "kali": {
+    "url": "https://registry-1.docker.io/v2/kalilinux/kali-rolling/blobs/sha256:cb5dbc321a1fb279603a08190c92b356cc3366f18e6fa074c81578f1cece4482",
+    "fileName": "kali-rolling-arm64.tar.gz",
+    "sha256": "cb5dbc321a1fb279603a08190c92b356cc3366f18e6fa074c81578f1cece4482"
+  },
+  "opensuse": {
+    "url": "https://registry.opensuse.org/v2/opensuse/tumbleweed/blobs/sha256:6f4ca34a5f45b52b154d7be3d942e716d6f11918719796bdbb033d2d654eb3e2",
+    "fileName": "opensuse-tumbleweed-arm64.tar.gz",
+    "sha256": "6f4ca34a5f45b52b154d7be3d942e716d6f11918719796bdbb033d2d654eb3e2"
+  },
+  "oraclelinux": {
+    "url": "https://registry-1.docker.io/v2/library/oraclelinux/blobs/sha256:62f85b6755ec6f13c7895593591da9fd105b2a1fa3b8bae8ca76285a6db9475d",
+    "fileName": "oraclelinux-9-slim-arm64.tar.gz",
+    "sha256": "62f85b6755ec6f13c7895593591da9fd105b2a1fa3b8bae8ca76285a6db9475d"
+  },
+  "rockylinux": {
+    "url": "https://quay.io/v2/rockylinux/rockylinux/blobs/sha256:e8d71af4a379c16455e13a70417693703e449a528d433a1213a274914eb38611",
+    "fileName": "rockylinux-9-minimal-arm64.tar.gz",
+    "sha256": "e8d71af4a379c16455e13a70417693703e449a528d433a1213a274914eb38611"
+  },
+  "ubuntu": {
+    "url": "https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release/ubuntu-base-26.04.1-base-arm64.tar.gz",
+    "fileName": "ubuntu-base-26.04.1-base-arm64.tar.gz",
+    "sha256": "5a1906794ced63a71a8119c3f211ef5f0bbe0a243001b4bbd41fdf80c5b219fd"
+  }
+}

@@ -1,0 +1,59 @@
+name: LeanSteady rootfs verification
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/rootfs.yml'
+      - '.github/scripts/verify_rootfs.py'
+      - 'samples/**'
+      - 'src/**'
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/rootfs.yml'
+      - '.github/scripts/verify_rootfs.py'
+      - 'samples/**'
+      - 'src/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rootfs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            python: python3
+          - os: windows-2025
+            python: python
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      DOTNET_NOLOGO: 'true'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d # v5.0.0
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24'
+      - name: Install bsdtar for the Arch Linux ARM archive
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libarchive-tools
+      - name: Prepare the pinned kernel bundle
+        run: dotnet run --project src/LeanSteady.Cli -c Release -p:RestoreLockedMode=true -- --prepare .artifacts/rootfs-ci
+      - name: Download and boot the catalog root filesystems
+        run: ${{ matrix.python }} .github/scripts/verify_rootfs.py .artifacts/rootfs-ci

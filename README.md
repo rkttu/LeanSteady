@@ -313,6 +313,10 @@ All 13 catalog files matched their SHA-256 checksums. The download checks fetche
 
 The Alpine sample also booted on WSL Ubuntu x64. Its Windows x64 Native AOT build read the catalog, downloaded the image, booted it and passed the pipe round trip. Wasmtime emitted AOT and trimming analysis warnings `IL3053` and `IL2104` during publish. [Alpine SDK sample](samples/AlpineDemo.cs)
 
+GitHub Actions verifies every catalog entry on Ubuntu and Windows. The workflow runs for relevant pull requests and pushes to `main` and supports manual runs. Each runner prepares the pinned kernel bundle, downloads and checks each archive, then checks the guest architecture and command output during boot. [Root filesystem verification workflow](.github/workflows/rootfs.yml)
+
+The hosted validation run passed on Ubuntu 24.04 and Windows Server 2025. Both runners downloaded all 13 catalog root filesystems, verified their SHA-256 checksums, booted each guest, and confirmed `aarch64` and a command pipe round trip. [GitHub Actions validation run](https://github.com/rkttu/LeanSteady/actions/runs/48329384275)
+
 ## Disk cache reuse measurements
 
 Both environments used the same Release host DLL, Wasm kernel and initramfs. Each environment started with an empty cache and booted three times from the same artifact directory in separate `dotnet` processes. The `Kernel loaded in` message supplied the kernel load time. The first Linux log was timed from process launch.

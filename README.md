@@ -317,6 +317,14 @@ GitHub Actions verifies every catalog entry on Ubuntu and Windows. The workflow 
 
 The hosted validation run passed on Ubuntu 24.04 and Windows Server 2025. Both runners downloaded all 13 catalog root filesystems, verified their SHA-256 checksums, booted each guest, and confirmed `aarch64` and a command pipe round trip. [GitHub Actions validation run](https://github.com/rkttu/LeanSteady/actions/runs/48329384275)
 
+## Native AOT CLI builds
+
+The Native AOT workflow publishes the CLI for `win-x64` and `linux-x64`. It runs the published CLI's `--verify` command to prepare the kernel bundle and check BusyBox boot, host mounts, SDK command I/O, and TCP forwarding. It also publishes and runs the Alpine SDK sample to check rootfs download, ARM64 boot, and a command pipe round trip. Each successful job uploads a CLI archive containing the executable, the native Wasmtime library, and license notices. [Native AOT workflow](.github/workflows/native-aot.yml)
+
+The workflow pins the .NET SDK and uses separate `packages.aot.<rid>.lock.json` files for the AOT dependency graphs. When the pinned SDK or dependencies change, regenerate each lock on its matching x64 host with that SDK and `dotnet restore src/LeanSteady.Cli/LeanSteady.Cli.csproj -p:RuntimeIdentifier=<rid> -p:PublishAot=true --force-evaluate`.
+
+Locked restore, publishing, and runtime checks passed locally on Windows x64 and WSL Ubuntu x64 with .NET SDK 10.0.405. Both CLI archives contained the executable, the native Wasmtime library, and license notices.
+
 ## Disk cache reuse measurements
 
 Both environments used the same Release host DLL, Wasm kernel and initramfs. Each environment started with an empty cache and booted three times from the same artifact directory in separate `dotnet` processes. The `Kernel loaded in` message supplied the kernel load time. The first Linux log was timed from process launch.

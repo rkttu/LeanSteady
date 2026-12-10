@@ -1,0 +1,100 @@
+name: LeanSteady Native AOT
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/native-aot.yml'
+      - 'LICENSES/**'
+      - 'samples/**'
+      - 'src/**'
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/native-aot.yml'
+      - 'LICENSES/**'
+      - 'samples/**'
+      - 'src/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-aot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    name: Publish and verify (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            rid: win-x64
+            cli: leansteady.exe
+            sample: AlpineDemo.exe
+          - os: ubuntu-24.04
+            rid: linux-x64
+            cli: leansteady
+            sample: AlpineDemo
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_INSTALL_DIR: ${{ github.workspace }}/.artifacts/native-aot/dotnet
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d # v5.0.0
+        with:
+          # Keep this version in sync with the AOT lock files.
+          dotnet-version: '10.0.405'
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24'
+      - name: Install Linux Native AOT prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+      - name: Restore locked Native AOT dependencies
+        run: >
+          dotnet restore src/LeanSteady.Cli/LeanSteady.Cli.csproj
+          -p:RuntimeIdentifier=${{ matrix.rid }} -p:PublishAot=true --locked-mode
+      - name: Publish the Native AOT CLI
+        run: >
+          dotnet publish src/LeanSteady.Cli/LeanSteady.Cli.csproj -c Release -p:RuntimeIdentifier=${{ matrix.rid }}
+          -p:PublishAot=true -p:TrimmerSingleWarn=false --no-restore -o .artifacts/native-aot/cli
+      - name: Verify the published CLI and SDK
+        shell: pwsh
+        run: '& "./.artifacts/native-aot/cli/${{ matrix.cli }}" --verify .artifacts/native-aot/bundle'
+      - name: Publish the Alpine SDK sample with Native AOT
+        run: >
+          dotnet publish samples/AlpineDemo.cs -c Release -p:RuntimeIdentifier=${{ matrix.rid }}
+          -p:PublishAot=true -p:TrimmerSingleWarn=false -p:RestoreLockedMode=true -o .artifacts/native-aot/alpine
+      - name: Verify the Native AOT Alpine sample
+        shell: pwsh
+        run: |
+          $sample = "./.artifacts/native-aot/alpine/${{ matrix.sample }}"
+          $bundle = '.artifacts/native-aot/bundle'
+          $image = & $sample $bundle --download
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $output = & $sample $bundle $image
+          $code = $LASTEXITCODE
+          $output
+          if ($code -ne 0) { exit $code }
+          if ($output -cnotcontains 'aarch64' -or $output -cnotcontains 'Alpine pipe round trip') {
+              throw 'Expected aarch64 and a successful guest command pipe round trip.'
+          }
+      - name: Archive the verified CLI
+        run: tar -czf .artifacts/native-aot/leansteady-${{ matrix.rid }}.tar.gz -C .artifacts/native-aot/cli .
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: leansteady-${{ matrix.rid }}
+          path: .artifacts/native-aot/leansteady-${{ matrix.rid }}.tar.gz
+          if-no-files-found: error
+          include-hidden-files: true
+          compression-level: 0

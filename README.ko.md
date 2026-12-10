@@ -317,6 +317,14 @@ Alpine 예제는 WSL Ubuntu x64에서도 부팅했습니다. Windows x64 Native 
 
 GitHub Actions에서 Ubuntu 24.04와 Windows Server 2025 러너 모두 검증을 통과했습니다. 두 러너는 각각 rootfs 13종을 내려받아 SHA-256을 대조하고, 게스트를 부팅해 `aarch64` 출력과 명령 입출력 왕복을 확인했습니다. [GitHub Actions 검증 실행](https://github.com/rkttu/LeanSteady/actions/runs/48329384275)
 
+## Native AOT CLI 빌드
+
+Native AOT 워크플로는 `win-x64`와 `linux-x64`용 CLI를 게시합니다. 게시한 실행 파일의 `--verify` 명령으로 커널 번들을 준비하고 BusyBox 부팅, 호스트 마운트, SDK 명령 입출력과 TCP 포워딩을 확인합니다. Alpine SDK 예제도 Native AOT로 게시해 rootfs 다운로드, ARM64 부팅과 명령 입출력 왕복을 검증합니다. 검증을 통과한 작업은 CLI 실행 파일, Wasmtime 네이티브 라이브러리, 라이선스 안내를 담은 아카이브를 업로드합니다. [Native AOT 워크플로](.github/workflows/native-aot.yml)
+
+워크플로는 .NET SDK 버전을 고정하고 AOT 의존성을 RID별 `packages.aot.<rid>.lock.json` 파일로 관리합니다. SDK 버전이나 의존성이 바뀌면 각 RID에 해당하는 x64 호스트에서 지정한 SDK로 `dotnet restore src/LeanSteady.Cli/LeanSteady.Cli.csproj -p:RuntimeIdentifier=<rid> -p:PublishAot=true --force-evaluate`를 실행해 잠금 파일을 갱신할 수 있습니다.
+
+로컬 Windows x64와 WSL Ubuntu x64에서 .NET SDK 10.0.405로 잠금 모드 복원, 게시, 실행 검증을 모두 통과했습니다. 두 CLI 아카이브에는 실행 파일, Wasmtime 네이티브 라이브러리, 라이선스 안내가 들어 있음을 확인했습니다.
+
 ## 디스크 캐시 재사용 측정
 
 두 환경에서 같은 Release 호스트 DLL과 Wasm 커널, initramfs를 사용했습니다. 환경마다 빈 캐시로 시작해 같은 산출물 디렉터리에서 자동 부팅을 별도 `dotnet` 프로세스로 세 번 실행했습니다. 커널 로드 시간은 호스트의 `Kernel loaded in` 로그에서 읽었고, Linux 첫 로그까지의 시간은 프로세스를 시작할 때부터 측정했습니다.

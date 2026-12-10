@@ -3,9 +3,12 @@
 | Component | License |
 | --- | --- |
 | CLI (`src/LeanSteady.Cli/`) and first-party repository files outside the scopes below | [AGPL-3.0-only](LICENSES/AGPL-3.0-only.txt) |
-| SDK (`src/LeanSteady.Sdk/`), `samples/`, `README.md` and `README.ko.md` | [LGPL-3.0-only](LICENSES/LGPL-3.0-only.txt), subject to the file-specific licenses below. The LGPL incorporates [GPLv3](LICENSES/GPL-3.0-only.txt). |
+| SDK (`src/LeanSteady.Sdk/`), `samples/`, `README.md`, `README.ko.md`, and the documentation in `docs/` | [LGPL-3.0-only](LICENSES/LGPL-3.0-only.txt), subject to the file-specific licenses below. The LGPL incorporates [GPLv3](LICENSES/GPL-3.0-only.txt). |
 | [`asyncify-memory.wat`](src/LeanSteady.Sdk/asyncify-memory.wat) | [MIT](LICENSES/MIT.txt) |
 | [Vendored unkernel network code](src/LeanSteady.Sdk/Network/upstream/) | [Upstream MIT license and copyright](src/LeanSteady.Sdk/Network/upstream/LICENSE-MIT) |
+| Bundled MCP C# SDK | [Upstream license](LICENSES/MCP-CSharp-SDK.txt) and [third-party notices](LICENSES/MCP-CSharp-SDK-Notices.txt) |
+| Bundled Microsoft.Extensions libraries | [MIT](LICENSES/Microsoft.Extensions-MIT.txt) |
+| Bundled Wasmtime | [Apache-2.0 with LLVM exceptions](LICENSES/Wasmtime.txt) |
 
 The SDK uses the standard LGPLv3 terms, including the combined-work provisions in section 4. When distributing an application that uses the SDK, a replaceable `LeanSteady.Sdk.dll` is one way to meet the linking condition in section 4(d), alongside the applicable source and notice requirements. Distribute the license texts and provide access to the corresponding source for the exact version of the CLI or SDK you ship.
 

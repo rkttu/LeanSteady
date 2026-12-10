@@ -7,11 +7,23 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-    <IsPackable>false</IsPackable>
+    <PackAsTool Condition="'$(PublishAot)' != 'true'">true</PackAsTool>
+    <ToolCommandName>leansteady</ToolCommandName>
+    <PackageId>LeanSteady.Cli</PackageId>
+    <Version>0.1.0</Version>
+    <Description>Run Linux guests in WebAssembly from the command line or a local MCP client.</Description>
+    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/rkttu/LeanSteady</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />
     <ProjectReference Include="../LeanSteady.Sdk/LeanSteady.Sdk.csproj" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
     <None Include="../../LICENSES/AGPL-3.0-only.txt" Link="licenses/AGPL-3.0-only.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../LICENSES/MCP-CSharp-SDK.txt;../../LICENSES/MCP-CSharp-SDK-Notices.txt;../../LICENSES/Microsoft.Extensions-MIT.txt;../../LICENSES/Wasmtime.txt"
+          Link="licenses/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Verification/mounts.mjs;Verification/package.json;Verification/package-lock.json">
       <LogicalName>Verification.%(Filename)%(Extension)</LogicalName>

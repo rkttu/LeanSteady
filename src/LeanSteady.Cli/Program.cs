@@ -1,12 +1,14 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Net.Sockets;
+using LeanSteady.Cli;
 using LeanSteady.Sdk;
 using Wasmtime;
 
 const string Usage = """
     Usage: leansteady [--interactive [--rootfs image-or-tar | --debian [--image image-or-tar]] [--network] [--forward host-port:guest-port]... [--mount host-directory [--at guest-directory] [--read-only]]...] [artifact-directory]
            leansteady --prepare artifact-directory [bundle.zip]
+           leansteady --mcp [--rootfs image-or-tar] [artifact-directory]
            leansteady --ssh public-key-file [--port host-port] [--network] [artifact-directory]
            leansteady --test [artifact-directory]
            leansteady --verify [--skip-prepare] [artifact-directory]
@@ -24,6 +26,21 @@ try
     {
         if (args.Length is < 2 or > 3) return UsageError();
         await LeanSteadyBundle.BuildAsync(args[1], args.Length == 3 ? args[2] : null, Console.WriteLine);
+        return 0;
+    }
+
+    if (args is ["--mcp", ..])
+    {
+        int mcpOffset = 1;
+        string? mcpRootfs = null;
+        if (args is ["--mcp", "--rootfs", ..])
+        {
+            if (args.Length < 3 || args[2].StartsWith("--", StringComparison.Ordinal)) return UsageError();
+            mcpRootfs = Path.GetFullPath(args[2]);
+            mcpOffset = 3;
+        }
+        if (!TryArtifactDirectory(args.AsSpan(mcpOffset), out string artifacts)) return UsageError();
+        await HostMcp.RunAsync(artifacts, mcpRootfs, Report);
         return 0;
     }
 

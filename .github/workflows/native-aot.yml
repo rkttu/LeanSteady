@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/native-aot.yml'
+      - '.github/scripts/verify_mcp.py'
       - 'LICENSES/**'
       - 'samples/**'
       - 'src/**'
@@ -12,16 +13,18 @@ on:
       - main
     paths:
       - '.github/workflows/native-aot.yml'
+      - '.github/scripts/verify_mcp.py'
       - 'LICENSES/**'
       - 'samples/**'
       - 'src/**'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: native-aot-${{ github.ref }}
+  group: native-aot-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -35,10 +38,12 @@ jobs:
             rid: win-x64
             cli: leansteady.exe
             sample: AlpineDemo.exe
+            python: python
           - os: ubuntu-24.04
             rid: linux-x64
             cli: leansteady
             sample: AlpineDemo
+            python: python3
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -71,6 +76,10 @@ jobs:
       - name: Verify the published CLI and SDK
         shell: pwsh
         run: '& "./.artifacts/native-aot/cli/${{ matrix.cli }}" --verify .artifacts/native-aot/bundle'
+      - name: Verify MCP through the published Native AOT CLI
+        run: >
+          ${{ matrix.python }} .github/scripts/verify_mcp.py
+          .artifacts/native-aot/cli/${{ matrix.cli }} .artifacts/native-aot/bundle
       - name: Publish the Alpine SDK sample with Native AOT
         run: >
           dotnet publish samples/AlpineDemo.cs -c Release -p:RuntimeIdentifier=${{ matrix.rid }}
@@ -89,6 +98,13 @@ jobs:
           if ($output -cnotcontains 'aarch64' -or $output -cnotcontains 'Alpine pipe round trip') {
               throw 'Expected aarch64 and a successful guest command pipe round trip.'
           }
+      - name: Pack and verify the .NET tool
+        if: runner.os == 'Linux'
+        run: |
+          dotnet restore src/LeanSteady.Cli --locked-mode
+          dotnet pack src/LeanSteady.Cli -c Release --no-restore -o .artifacts/native-aot/tool-pack
+          dotnet tool install LeanSteady.Cli --tool-path .artifacts/native-aot/tools --source .artifacts/native-aot/tool-pack
+          python3 .github/scripts/verify_mcp.py .artifacts/native-aot/tools/leansteady .artifacts/native-aot/bundle
       - name: Archive the verified CLI
         run: tar -czf .artifacts/native-aot/leansteady-${{ matrix.rid }}.tar.gz -C .artifacts/native-aot/cli .
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

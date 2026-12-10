@@ -9,6 +9,8 @@
 | Bundled MCP C# SDK | [Upstream license](LICENSES/MCP-CSharp-SDK.txt) and [third-party notices](LICENSES/MCP-CSharp-SDK-Notices.txt) |
 | Bundled Microsoft.Extensions libraries | [MIT](LICENSES/Microsoft.Extensions-MIT.txt) |
 | Bundled Wasmtime | [Apache-2.0 with LLVM exceptions](LICENSES/Wasmtime.txt) |
+| PNG artwork embedded in `samples/DistroLauncherIcons.cs` | [Simple Icons artwork](https://github.com/simple-icons/simple-icons/tree/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons), distributed by Simple Icons under [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/0f54c2ddbf50ec971b8ae81da3188617a0aead10/LICENSE.md). The distribution names and logos identify the available images. |
+| VtNetCore dependency used by the distro launcher | [Upstream MIT license](https://github.com/darrenstarr/VtNetCore/blob/master/LICENSE) |
 
 The SDK uses the standard LGPLv3 terms, including the combined-work provisions in section 4. When distributing an application that uses the SDK, a replaceable `LeanSteady.Sdk.dll` is one way to meet the linking condition in section 4(d), alongside the applicable source and notice requirements. Distribute the license texts and provide access to the corresponding source for the exact version of the CLI or SDK you ship.
 

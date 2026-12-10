@@ -4,24 +4,33 @@ using System.Threading.Channels;
 
 namespace LeanSteady.Sdk;
 
-// kwtty v1 over vsock, using PIPES and CONNECT from the pinned guest release.
+// kwtty v1 over vsock from the pinned guest release.
 internal static class GuestCommand
 {
-    private const byte Open = 1, Data = 2, Exit = 4, Error = 5, Eof = 7, Stderr = 8;
-    private const byte Arg = 3, Cwd = 4, Pipes = 5, Connect = 6;
+    private const byte Open = 1, Data = 2, Resize = 3, Exit = 4, Error = 5, Eof = 7, Stderr = 8;
+    private const byte Term = 1, Arg = 3, Cwd = 4, Pipes = 5, Connect = 6;
     private const int HeaderSize = 4;
     private const byte Critical = 1;
 
     public static byte[] CreateOpen(string executable, IReadOnlyList<string>? arguments, string? workingDirectory)
     {
         ArgumentException.ThrowIfNullOrEmpty(executable);
+        return CreateProgramOpen(executable, arguments, workingDirectory, columns: 0, rows: 0);
+    }
+
+    private static byte[] CreateProgramOpen(string? executable, IReadOnlyList<string>? arguments,
+        string? workingDirectory, ushort columns, ushort rows)
+    {
         using var payload = new MemoryStream();
         Span<byte> versionAndSize = stackalloc byte[10];
         versionAndSize.Clear();
         versionAndSize[0] = 1;
+        BinaryPrimitives.WriteUInt16LittleEndian(versionAndSize[2..], rows);
+        BinaryPrimitives.WriteUInt16LittleEndian(versionAndSize[4..], columns);
         payload.Write(versionAndSize);
-        WriteOption(Pipes, "", nameof(executable), required: true);
-        WriteOption(Arg, executable, nameof(executable));
+        if (columns == 0) WriteOption(Pipes, "", nameof(executable), required: true);
+        else WriteOption(Term, "xterm-256color", nameof(executable));
+        if (executable is not null) WriteOption(Arg, executable, nameof(executable));
         if (arguments is not null)
         {
             foreach (string argument in arguments) WriteOption(Arg, argument, nameof(arguments));
@@ -49,6 +58,24 @@ internal static class GuestCommand
             payload.WriteByte((byte)(size >> 8));
             payload.Write(Encoding.UTF8.GetBytes(value));
         }
+    }
+
+    public static Task<VsockStream> OpenTerminalAsync(GuestControl control, ushort columns, ushort rows,
+        CancellationToken cancellationToken) =>
+        OpenAsync(control, CreateProgramOpen(null, null, null, columns, rows), features: 0, cancellationToken);
+
+    public static Task<int> ReadTerminalAsync(VsockStream connection, Stream output, CancellationToken cancellationToken) =>
+        ReadOutputAsync(connection, new byte[HeaderSize], output, null, cancellationToken);
+
+    public static byte[] TerminalInput(ReadOnlySpan<byte> bytes) => Frame(Data, bytes);
+
+    public static byte[] TerminalSize(ushort columns, ushort rows)
+    {
+        Span<byte> size = stackalloc byte[8];
+        size.Clear();
+        BinaryPrimitives.WriteUInt16LittleEndian(size, rows);
+        BinaryPrimitives.WriteUInt16LittleEndian(size[2..], columns);
+        return Frame(Resize, size);
     }
 
     public static async Task<int> RunAsync(GuestControl control, byte[] open, Stream? input, Stream? output,

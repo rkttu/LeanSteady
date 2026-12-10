@@ -5,4 +5,7 @@
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup Condition="'$(UseDistroLauncherUi)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)DistroLauncherIcons.cs;$(MSBuildThisFileDirectory)DistroTerminalView.cs" />
+  </ItemGroup>
 </Project>

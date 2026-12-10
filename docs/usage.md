@@ -95,6 +95,8 @@ dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --rootfs ./a
 
 From the SDK, pass the same path to `BootRootfsAsync(imagePath: "./alpine-minirootfs-3.24.4-aarch64.tar.gz")`. In Alpine, `apk --print-arch` reports `aarch64`. Linux extracts the tar into memory and restores numeric ownership, mode bits, modification times, symbolic links and hard links. Compressed inputs use a temporary tar file on the host. Both guest filesystem changes and the temporary tar are discarded when the session ends. Use a disk-backed EROFS or ext4 image for large root filesystems. [SDK boot API](../src/LeanSteady.Sdk/LeanSteadyKernel.cs), [FAQ on root filesystem imports](../FAQ.md#root-filesystem-imports-and-session-lifetime)
 
+Archive boots reserve up to 768 MiB for the writable root overlay. Larger archives receive a smaller overlay within the guest's 2 GiB memory limit. Run `df -h /` inside the guest to see the available space for package operations. [Archive boot sizing](../src/LeanSteady.Sdk/RootfsArchive.cs)
+
 For archive boots, unkernel starts the login shell and SDK command service. Enter `exit` in the Host console to shut down the guest. The `--network`, `--forward` and `--mount` options also work with archive boots.
 
 The upstream `alpine.erofs` image starts its regular login user. Run `/usr/local/sbin/poweroff` to shut down that image. Guest permissions apply to host mounts. A write that requires guest root privileges can use `sudo -n` with the upstream image. [unkernel Alpine boot configuration](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/guest/distro/alpine/rootfs/etc/inittab)
@@ -173,6 +175,20 @@ dotnet run --file samples/CentOSStreamDemo.cs -- .artifacts ./centos-stream-9-ar
 dotnet run --file samples/AlmaLinuxDemo.cs -- .artifacts ./almalinux-9-arm64-rootfs.tar
 dotnet run --file samples/RockyLinuxDemo.cs -- .artifacts ./rocky-linux-9-arm64-rootfs.tar
 ```
+
+## MewUI desktop distro launcher
+
+Run the file-based launcher from the repository root with the .NET 10 SDK. It uses Direct2D on Windows, MewVG on Linux with X11 or XWayland, and MewVG on macOS. [MewUI file-based example](https://github.com/aprillz/MewUI/blob/v0.22.1/samples/FBASample/fba_calculator.cs)
+
+```sh
+dotnet run --file samples/DistroLauncher.cs -c Release -- .artifacts
+```
+
+The start dialog lists BusyBox and the catalog distributions with embedded PNG icons. It uses the Tux icon for entries that lack a matching icon. Choose an image and select **Open terminal**, or use **Browse rootfs** to pick an existing ARM64 image. The launcher checks the downloaded image's SHA-256 and reuses a matching local copy. If the kernel bundle is missing, the launcher prepares it using Node.js 24 or later on PATH. Linux uses `bsdtar` to prepare the Arch Linux ARM catalog image and `.tar.xz` archives such as Gentoo. Windows and macOS use the system libarchive `tar`. [Kernel preparation](#manual-bundle-builds-through-the-sdk), [Rootfs catalog](../samples/rootfs.json), [Simple Icons](https://github.com/simple-icons/simple-icons/tree/0f54c2ddbf50ec971b8ae81da3188617a0aead10)
+
+The terminal window streams the boot log and then connects to the guest's interactive login shell on a pseudoterminal. Type at the prompt, use the arrow keys for shell editing and history, and press Ctrl+C to interrupt a foreground command. Resizing the window updates the guest terminal size. Use the mouse wheel for scrollback and the toolbar to copy or paste text. Enter `exit` or use **End session**, then select **New session** to open the chooser again. The launcher reuses the compiled kernel and starts a fresh guest each time. [Launcher source](../samples/DistroLauncher.cs), [VtNetCore](https://github.com/darrenstarr/VtNetCore)
+
+Select **Enable network** in the start dialog to give the new guest outbound IPv4 and DNS through kwnet. Network access is off on first launch and uses Node.js 24 or later on the host's PATH. Try `wget -qO- https://www.example.com/` in Alpine or `wget -qO- http://www.example.com/` in the bundled BusyBox guest. [Guest networking](#guest-network-access-through-kwnet)
 
 ## Guest network access through kwnet
 

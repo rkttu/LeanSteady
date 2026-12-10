@@ -95,6 +95,8 @@ dotnet run --project src/LeanSteady.Cli -c Release -- --interactive --rootfs ./a
 
 SDK에서는 `BootRootfsAsync(imagePath: "./alpine-minirootfs-3.24.4-aarch64.tar.gz")`로 같은 경로를 전달합니다. Alpine에서 `apk --print-arch`를 실행하면 `aarch64`를 확인할 수 있습니다. 게스트는 tar를 메모리에 풀고 UID와 GID, 권한, 수정 시각, 심볼릭 링크, 하드링크를 복원합니다. 압축 입력은 호스트의 임시 tar 파일을 거칩니다. 게스트가 쓴 파일과 임시 tar는 세션을 종료하면 정리합니다. 큰 rootfs를 사용할 때는 디스크에서 읽는 EROFS 또는 ext4 이미지를 사용할 수 있습니다. [SDK 부팅 API](../src/LeanSteady.Sdk/LeanSteadyKernel.cs), [루트 파일 시스템 FAQ](../FAQ.ko.md#루트-파일-시스템-가져오기와-세션-수명)
 
+아카이브로 부팅할 때 게스트는 루트 파일 시스템의 쓰기 영역에 최대 768 MiB를 배정합니다. 큰 아카이브를 불러오면 게스트 메모리 상한인 2 GiB 안에서 쓰기 영역을 줄입니다. 게스트에서 `df -h /`를 실행하면 패키지 작업에 사용할 수 있는 공간을 확인할 수 있습니다. [아카이브 부팅 공간 계산](../src/LeanSteady.Sdk/RootfsArchive.cs)
+
 tar에서 부팅할 때는 unkernel이 로그인 셸과 SDK 명령 서비스를 시작합니다. Host 콘솔에서 `exit`를 입력하면 게스트를 종료합니다. 기존 `--network`, `--forward`, `--mount` 옵션을 함께 사용할 수 있습니다.
 
 업스트림 `alpine.erofs`의 로그인 셸은 일반 사용자로 시작합니다. 이 이미지의 게스트는 `/usr/local/sbin/poweroff`로 종료합니다. 호스트 디렉터리를 마운트한 뒤에도 게스트 파일 권한이 적용됩니다. 게스트의 root 권한으로 쓰는 명령은 업스트림 이미지에서 `sudo -n`으로 실행할 수 있습니다. [unkernel Alpine 부팅 구성](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/guest/distro/alpine/rootfs/etc/inittab)
@@ -173,6 +175,20 @@ dotnet run --file samples/CentOSStreamDemo.cs -- .artifacts ./centos-stream-9-ar
 dotnet run --file samples/AlmaLinuxDemo.cs -- .artifacts ./almalinux-9-arm64-rootfs.tar
 dotnet run --file samples/RockyLinuxDemo.cs -- .artifacts ./rocky-linux-9-arm64-rootfs.tar
 ```
+
+## MewUI 데스크톱 배포판 런처
+
+.NET 10 SDK로 저장소 루트에서 다음 파일 기반 앱을 실행합니다. 런처는 Windows에서 Direct2D를 사용하고, Linux의 X11 또는 XWayland와 macOS에서 MewVG를 사용합니다. [MewUI 파일 기반 앱 예제](https://github.com/aprillz/MewUI/blob/v0.22.1/samples/FBASample/fba_calculator.cs)
+
+```sh
+dotnet run --file samples/DistroLauncher.cs -c Release -- .artifacts
+```
+
+시작 대화상자는 BusyBox와 카탈로그의 배포판을 내장 PNG 아이콘과 함께 표시합니다. 전용 아이콘이 없는 항목에는 Tux를 표시합니다. 이미지를 선택한 뒤 **Open terminal**을 누르거나 **Browse rootfs**로 보유한 ARM64 이미지를 선택할 수 있습니다. 런처는 내려받은 이미지의 SHA-256을 검사하고 체크섬이 일치하는 로컬 파일을 재사용합니다. 커널 번들이 없으면 PATH의 Node.js 24 이상으로 준비합니다. Linux에서는 `bsdtar`로 Arch Linux ARM 카탈로그 이미지와 Gentoo 같은 `.tar.xz` 아카이브를 준비합니다. Windows와 macOS에서는 시스템의 libarchive `tar`를 사용합니다. [커널 번들 준비](#sdk-api로-커널-번들-수동-빌드), [rootfs 카탈로그](../samples/rootfs.json), [Simple Icons](https://github.com/simple-icons/simple-icons/tree/0f54c2ddbf50ec971b8ae81da3188617a0aead10)
+
+터미널 창은 부팅 로그를 실시간으로 표시한 뒤 게스트 PTY에서 실행하는 로그인 셸에 연결합니다. 프롬프트에 명령을 입력하고 방향키로 편집하거나 이전 명령을 불러올 수 있습니다. Ctrl+C는 실행 중인 명령을 중단하고 창 크기를 바꾸면 게스트 터미널의 행과 열도 바뀝니다. 마우스 휠로 이전 출력을 보고 도구 모음에서 텍스트를 복사하거나 붙여넣을 수 있습니다. `exit` 또는 **End session**으로 종료한 뒤 **New session**을 누르면 시작 대화상자가 다시 열립니다. 런처는 컴파일한 커널을 재사용해 새 게스트를 부팅합니다. [런처 소스](../samples/DistroLauncher.cs), [VtNetCore](https://github.com/darrenstarr/VtNetCore)
+
+시작 대화상자에서 **Enable network**를 선택하면 새 게스트가 kwnet을 통해 외부 IPv4와 DNS에 접속할 수 있습니다. 첫 실행에서는 네트워크를 끈 상태로 시작합니다. 네트워크를 켜면 호스트의 PATH에서 Node.js 24 이상을 실행합니다. Alpine에서는 `wget -qO- https://www.example.com/`, 번들 BusyBox에서는 `wget -qO- http://www.example.com/`으로 응답을 확인할 수 있습니다. [게스트 네트워크](#busybox-셸의-외부-네트워크-접속)
 
 ## BusyBox 셸의 외부 네트워크 접속
 

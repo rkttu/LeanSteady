@@ -7,7 +7,8 @@ namespace LeanSteady.Sdk;
 public sealed class LeanSteadySession : IAsyncDisposable
 {
     private const string InitScript = "set -e\n/bin/mount -t proc proc /proc\n" +
-        "/bin/mount -t devtmpfs devtmpfs /dev\n";
+        "/bin/mount -t devtmpfs devtmpfs /dev\n" +
+        "/bin/mkdir -p /dev/pts\n/bin/mount -t devpts -o gid=5,mode=620,ptmxmode=666 devpts /dev/pts\n";
 
     private readonly GuestControl _control = new();
     private readonly CancellationTokenSource _stop = new();
@@ -111,6 +112,21 @@ public sealed class LeanSteadySession : IAsyncDisposable
 
     /// <summary>Completes when Linux stops and reports unexpected guest failures.</summary>
     public Task Completion { get; }
+
+    /// <summary>Starts the guest's interactive login shell on a pseudoterminal, with combined output.</summary>
+    /// <remarks>The caller owns the output stream. Dispose the terminal to hang up the shell.</remarks>
+    public async Task<LeanSteadyTerminal> OpenTerminalAsync(Stream output, ushort columns = 80, ushort rows = 24,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        if (!output.CanWrite) throw new ArgumentException("The stream must be writable.", nameof(output));
+        ArgumentOutOfRangeException.ThrowIfZero(columns);
+        ArgumentOutOfRangeException.ThrowIfZero(rows);
+
+        using var opening = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime);
+        var connection = await GuestCommand.OpenTerminalAsync(_control, columns, rows, opening.Token).ConfigureAwait(false);
+        return new LeanSteadyTerminal(connection, output, _lifetime);
+    }
 
     /// <summary>Listens on host loopback and forwards TCP connections to the guest loopback over vsock.</summary>
     /// <param name="guestPort">TCP port of the server in Linux.</param>

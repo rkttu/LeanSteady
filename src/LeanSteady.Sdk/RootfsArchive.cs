@@ -3,10 +3,14 @@ using System.IO.Compression;
 
 namespace LeanSteady.Sdk;
 
-internal sealed record RootfsArchive(string? ExpandedPath, int FilesystemMiB, int MemoryMiB) : IDisposable
+internal sealed record RootfsArchive(string? ExpandedPath, int FilesystemMiB, int WritableMiB, int MemoryMiB) : IDisposable
 {
     private const int MiB = 1024 * 1024;
     private const int MaxMemoryMiB = 2048;
+    private const int RuntimeReserveMiB = 192;
+    private const int MinWritableMiB = 64;
+    private const int PreferredWritableMiB = 768;
+    private const int MemoryAlignmentMiB = 64;
     private const string TarTool = "busybox.unkernel-import";
     private const string ImageTooLarge = "The expanded rootfs archive exceeds the guest memory limit. Use an EROFS or ext4 image for this rootfs.";
 
@@ -58,17 +62,20 @@ internal sealed record RootfsArchive(string? ExpandedPath, int FilesystemMiB, in
             if (entry.Length > MaxMemoryMiB * (long)MiB)
                 throw new InvalidDataException(ImageTooLarge);
             bytes += ((entry.Length + Page - 1) / Page + 1) * Page;
-            if (bytes > (MaxMemoryMiB - 256L) * MiB)
+            if (bytes > (MaxMemoryMiB - RuntimeReserveMiB - MinWritableMiB) * (long)MiB)
                 throw new InvalidDataException(ImageTooLarge);
         }
         if (bytes == 0) throw new InvalidDataException($"Rootfs archive '{path}' is empty.");
 
-        // The extracted root stays in RAM. Leave room for Linux, page cache and the writable overlay.
+        // The extracted root and overlay both live in RAM. Budget their limits separately.
         int filesystemMiB = (int)((bytes + MiB - 1) / MiB) + 16;
-        int memoryMiB = Math.Max(512, ((filesystemMiB + 256 + 63) / 64) * 64);
-        if (memoryMiB > MaxMemoryMiB)
+        int availableMiB = MaxMemoryMiB - filesystemMiB - RuntimeReserveMiB;
+        if (availableMiB < MinWritableMiB)
             throw new InvalidDataException(ImageTooLarge);
-        return new RootfsArchive(expanded, filesystemMiB, memoryMiB);
+        int writableMiB = Math.Min(PreferredWritableMiB, availableMiB);
+        int requestedMiB = filesystemMiB + writableMiB + RuntimeReserveMiB;
+        int memoryMiB = (requestedMiB + MemoryAlignmentMiB - 1) / MemoryAlignmentMiB * MemoryAlignmentMiB;
+        return new RootfsArchive(expanded, filesystemMiB, writableMiB, memoryMiB);
     }
 
     private static void ValidatePath(string path)
@@ -110,7 +117,7 @@ internal sealed record RootfsArchive(string? ExpandedPath, int FilesystemMiB, in
         rm /kw/distro/{{TarTool}}
         mount -o remount,ro /kw/distro
 
-        mount -t tmpfs -o mode=755 tmpfs /kw/tmp
+        mount -t tmpfs -o mode=755,size={{WritableMiB}}m tmpfs /kw/tmp
         mkdir /kw/tmp/upper /kw/tmp/work
         mount -t overlay overlay -o lowerdir=/kw/layer:/kw/distro,upperdir=/kw/tmp/upper,workdir=/kw/tmp/work,redirect_dir=off,index=off,xino=off,metacopy=off /mnt
         if ! chroot /mnt /bin/sh -ec '{{RootfsImage.CheckCommand}}'; then

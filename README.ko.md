@@ -6,6 +6,12 @@ LeanSteady는 unkernel WebAssembly 커널과 Wasmtime을 사용해 .NET 프로�
 
 **개발 진행 중.** API와 CLI 옵션 등 세부 사양은 예고 없이 바뀔 수 있습니다.
 
+<p align="center">
+  <img src="docs/images/distro-launcher.png" alt="Ubuntu 터미널 위에 띄운 LeanSteady의 ARM64 배포판 선택 창" width="1000" />
+  <br />
+  <a href="docs/usage.ko.md#mewui-데스크톱-배포판-런처">MewUI 데스크톱 런처 샘플 실행 방법</a>
+</p>
+
 ## 주요 기능
 
 - 커널 로그를 실시간으로 표시하는 대화형 BusyBox 셸
@@ -60,8 +66,10 @@ return await linux.RunAsync("/bin/uname", ["-m"],
 ## 문서
 
 - [사용 가이드](docs/usage.ko.md)에서 커널 준비, rootfs 이미지, 네트워크와 SDK 사용법을 확인할 수 있습니다.
+- [데스크톱 배포판 런처](docs/usage.ko.md#mewui-데스크톱-배포판-런처)의 MewUI 창에서 Linux 이미지를 부팅할 수 있습니다.
 - [자주 묻는 질문](FAQ.ko.md)은 WSL 및 범용 VM과의 차이를 설명합니다.
 - [릴리스 구성](docs/releases.md)에는 릴리스 파일, 대응 소스와 Native AOT 의존성 정보를 정리했습니다.
+- [로드맵](docs/roadmap.md)에는 향후 작업 범위와 검증 기준을 영어로 기록했습니다.
 - [검증 기록](docs/verification.md)에는 테스트 실행 방법과 결과를 영어로 기록했습니다.
 
 ## 기여

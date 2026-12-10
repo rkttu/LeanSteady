@@ -6,6 +6,12 @@ LeanSteady runs an AArch64 Linux guest in a .NET process using the unkernel WebA
 
 **Active development.** APIs, CLI options, and implementation details may change without notice.
 
+<p align="center">
+  <img src="docs/images/distro-launcher.png" alt="LeanSteady's ARM64 distribution picker over an Ubuntu terminal" width="1000" />
+  <br />
+  <a href="docs/usage.md#mewui-desktop-distro-launcher">Run the MewUI desktop launcher sample</a>
+</p>
+
 ## Features
 
 - Interactive BusyBox shell with live kernel output.
@@ -60,8 +66,10 @@ Use `BootRootfsAsync` to boot an imported distribution and `LeanSteadyBundle.Bui
 ## Documentation
 
 - [Usage guide](docs/usage.md) for kernel preparation, rootfs images, networking, and SDK examples.
+- [Desktop distro launcher](docs/usage.md#mewui-desktop-distro-launcher) for booting Linux images from a MewUI window.
 - [FAQ](FAQ.md) for architecture and comparisons with WSL and traditional VMs.
 - [Release workflow](docs/releases.md) for release assets, corresponding source, and Native AOT dependencies.
+- [Roadmap](docs/roadmap.md) for planned work and its acceptance criteria.
 - [Verification](docs/verification.md) for test instructions and recorded results.
 
 ## Contributing

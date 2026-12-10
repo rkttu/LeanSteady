@@ -325,6 +325,8 @@ The workflow pins the .NET SDK and uses separate `packages.aot.<rid>.lock.json` 
 
 Locked restore, publishing, and runtime checks passed locally on Windows x64 and WSL Ubuntu x64 with .NET SDK 10.0.405. Both CLI archives contained the executable, the native Wasmtime library, and license notices.
 
+The GitHub Actions run on `main` passed on Windows Server 2025 (`win-x64`) and Ubuntu 24.04 (`linux-x64`). Both jobs published and verified the Native AOT CLI, booted ARM64 Alpine with the Native AOT SDK sample, and uploaded the `leansteady-win-x64` and `leansteady-linux-x64` CLI artifacts, respectively. [GitHub Actions results and artifacts](https://github.com/rkttu/LeanSteady/actions/runs/48476600082)
+
 ## Disk cache reuse measurements
 
 Both environments used the same Release host DLL, Wasm kernel and initramfs. Each environment started with an empty cache and booted three times from the same artifact directory in separate `dotnet` processes. The `Kernel loaded in` message supplied the kernel load time. The first Linux log was timed from process launch.

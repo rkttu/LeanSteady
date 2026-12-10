@@ -325,6 +325,8 @@ Native AOT 워크플로는 `win-x64`와 `linux-x64`용 CLI를 게시합니다. �
 
 로컬 Windows x64와 WSL Ubuntu x64에서 .NET SDK 10.0.405로 잠금 모드 복원, 게시, 실행 검증을 모두 통과했습니다. 두 CLI 아카이브에는 실행 파일, Wasmtime 네이티브 라이브러리, 라이선스 안내가 들어 있음을 확인했습니다.
 
+`main`의 GitHub Actions 실행에서 Windows Server 2025(`win-x64`)와 Ubuntu 24.04(`linux-x64`)가 모두 검증을 통과했습니다. 각 작업은 Native AOT CLI를 게시하고 실행 검증을 수행했으며, Native AOT SDK 예제로 ARM64 Alpine을 부팅했습니다. 같은 실행에서 `leansteady-win-x64`와 `leansteady-linux-x64` CLI 아티팩트를 받을 수 있습니다. [GitHub Actions 결과와 아티팩트](https://github.com/rkttu/LeanSteady/actions/runs/48476600082)
+
 ## 디스크 캐시 재사용 측정
 
 두 환경에서 같은 Release 호스트 DLL과 Wasm 커널, initramfs를 사용했습니다. 환경마다 빈 캐시로 시작해 같은 산출물 디렉터리에서 자동 부팅을 별도 `dotnet` 프로세스로 세 번 실행했습니다. 커널 로드 시간은 호스트의 `Kernel loaded in` 로그에서 읽었고, Linux 첫 로그까지의 시간은 프로세스를 시작할 때부터 측정했습니다.

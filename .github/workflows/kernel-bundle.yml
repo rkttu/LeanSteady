@@ -91,6 +91,8 @@ jobs:
         run: dotnet restore src/LeanSteady.slnx --locked-mode
       - name: Verify the CLI and SDK against the release files
         run: dotnet run --project src/LeanSteady.Cli -c Release --no-restore -- --verify --skip-prepare .artifacts/verified-bundle
+      - name: Verify opt-in kwemu JIT against the release files
+        run: dotnet run --project src/LeanSteady.Cli -c Release --no-restore -- --verify --skip-prepare --jit .artifacts/verified-bundle
 
   native-aot:
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')

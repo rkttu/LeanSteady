@@ -143,7 +143,8 @@ internal static class KwemuJitVerification
         free(slot);
         Require(invoke() == 7, "invalidation restores the original stub");
         Require(Install(generated, slot) == 2 && invoke() == 10, "reuse after invalidation");
-        Require(Install(generated, slot) == -1 && invoke() == 10, "limit refusal preserves installed code");
+        Require(Install(generated, slot) == -1 && invoke() == 10,
+            "rejected modules consume attempts and limit refusal preserves installed code");
         free(slot);
         Require(Install(generated, slot) == -1 && invoke() == 7, "cumulative limit survives slot release");
 

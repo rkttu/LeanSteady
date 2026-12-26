@@ -54,7 +54,7 @@ await using var linux = await kernel.BootAsync();
 
 호스트는 고정 unkernel 릴리스에서 만든 단일 CPU Asyncify 커널을 검증하고 JIT를 활성화합니다. 다른 커널 빌드에서는 해석기로 부팅합니다. Wasmtime은 생성 모듈을 검증하고 비공유 게스트 메모리를 연결합니다. 디스크 캐시를 사용할 수 있는 환경에서는 기존과 같이 커널 컴파일 결과를 저장합니다. 생성 모듈은 메모리에 보관하며 Wasmtime은 세션의 Store를 닫을 때 인스턴스를 해제합니다. [고정 번들 빌드](../src/LeanSteady.Sdk/LeanSteadyBundle.cs), [kwemu JIT ABI](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/src/emu/jitcore.zig), [Wasmtime Store 수명](https://docs.wasmtime.dev/api/wasmtime/struct.Store.html)
 
-세션당 컴파일 시도는 256회, Wasm 입력은 합계 2 MiB와 모듈당 32 KiB까지 허용합니다. 컴파일 콜백의 누적 작업 시간이 5초에 이르면 새 요청을 거절합니다. 진행 중인 네이티브 컴파일은 한도에 도달하거나 취소를 요청한 뒤에 완료할 수 있습니다. 호스트가 컴파일에 실패하거나 새 요청을 거절하면 kwemu는 해당 블록을 해석기로 실행합니다. 이미 설치한 코드는 kwemu가 무효화할 때까지 사용할 수 있습니다. 한도에 도달한 뒤에도 kwemu는 자주 실행하는 블록을 번역해 요청할 수 있으며 호스트는 해당 요청을 즉시 거절합니다. [JIT 어댑터와 한도](../src/LeanSteady.Sdk/KwemuJit.cs), [업스트림 컴파일 및 대체 경로](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/src/emu/jitcore.zig#L1858)
+세션당 컴파일 시도는 256회, Wasm 입력은 합계 2 MiB와 모듈당 32 KiB까지 허용합니다. 한도 검사를 통과한 요청은 모듈 검증이나 컴파일에서 실패해도 시도 횟수와 입력 바이트 누적량에 포함합니다. 컴파일 콜백의 누적 작업 시간이 5초에 이르면 새 요청을 거절합니다. 진행 중인 네이티브 컴파일은 한도에 도달하거나 취소를 요청한 뒤에 완료할 수 있습니다. 호스트가 컴파일에 실패하거나 새 요청을 거절하면 kwemu는 해당 블록을 해석기로 실행합니다. 이미 설치한 코드는 kwemu가 무효화할 때까지 사용할 수 있습니다. 한도에 도달한 뒤에도 kwemu는 자주 실행하는 블록을 번역해 요청할 수 있으며 호스트는 해당 요청을 즉시 거절합니다. [JIT 어댑터와 한도](../src/LeanSteady.Sdk/KwemuJit.cs), [업스트림 컴파일 및 대체 경로](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/src/emu/jitcore.zig#L1858)
 
 ### 작업별 성능과 재사용 범위
 

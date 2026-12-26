@@ -36,17 +36,15 @@ internal static class KernelBoot
                 // Transfer only native bytes just serialized by this process.
                 using var runtimeConfig = CreateConfig();
                 var runtimeEngine = new Engine(runtimeConfig);
+                Module? runtimeModule;
                 try
                 {
-                    var runtimeModule = Module.Deserialize(runtimeEngine, module.Name, module.Serialize());
-                    module.Dispose();
-                    engine.Dispose();
-                    module = runtimeModule;
-                    engine = runtimeEngine;
+                    runtimeModule = Module.Deserialize(runtimeEngine, module.Name, module.Serialize());
                 }
                 catch (Exception ex) when (ex is WasmtimeException or EntryPointNotFoundException)
                 {
                     runtimeEngine.Dispose();
+                    runtimeModule = null;
                     enableJit = false;
                     report($"kwemu JIT could not isolate generated code from the cache. Using the interpreter. {ex.Message}");
                 }
@@ -55,15 +53,35 @@ internal static class KernelBoot
                     runtimeEngine.Dispose();
                     throw;
                 }
+                if (runtimeModule is not null)
+                {
+                    Module cachedModule = module;
+                    Engine cachedEngine = engine;
+                    // The outer handler owns the new pair while the old pair is being released.
+                    module = runtimeModule;
+                    engine = runtimeEngine;
+                    Release(cachedModule, cachedEngine);
+                }
             }
             cancellationToken.ThrowIfCancellationRequested();
             return new CompiledKernel(engine, module, enableJit);
         }
         catch
         {
-            module?.Dispose();
-            engine.Dispose();
+            Release(module, engine);
             throw;
+        }
+    }
+
+    private static void Release(Module? module, Engine engine)
+    {
+        try
+        {
+            module?.Dispose();
+        }
+        finally
+        {
+            engine.Dispose();
         }
     }
 
@@ -79,11 +97,7 @@ internal static class KernelBoot
         public Module Module { get; } = module;
         public bool EnableJit { get; } = enableJit;
 
-        public void Dispose()
-        {
-            Module.Dispose();
-            Engine.Dispose();
-        }
+        public void Dispose() => Release(Module, Engine);
     }
 
     private static Module LoadKernel(Engine engine, string path, byte[]? wasm, Action<string> report)

@@ -98,6 +98,7 @@ internal sealed class KwemuJit : IDisposable
             return -1;
         }
 
+        // Charge copying and validation work even when an admitted request is rejected.
         _attempted++;
         _bytes += (int)length;
         long started = Stopwatch.GetTimestamp();

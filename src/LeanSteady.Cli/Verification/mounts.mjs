@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { stripVTControlCharacters } from 'node:util';
 
-const [, , artifacts, logDirectory, host, ...entryPoint] = process.argv;
+const [, , artifacts, logDirectory, mode, host, ...entryPoint] = process.argv;
 if (!host || !artifacts || !logDirectory) {
     throw new Error('Run this test through leansteady --verify.');
 }
@@ -94,7 +94,8 @@ try {
         '--mount', nested, '--at', '/work/out/nested', '--read-only',
         '--mount', legacy,
         '--mount', output, '--at', '/work/out',
-        '--mount', input, '--at', guestInput, '--read-only', artifacts], scratch);
+        '--mount', input, '--at', guestInput, '--read-only',
+        ...(mode === 'jit' ? ['--jit'] : []), artifacts], scratch);
     await waitFor(() => transcript.includes('~ #'), 'the BusyBox prompt', 120_000);
 
     await runCommand(`cat ${guestPath}/seed.txt /work/out/seed.txt /work/out/nested/seed.txt /mnt/host/seed.txt`,

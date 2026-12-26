@@ -63,6 +63,8 @@ return await linux.RunAsync("/bin/uname", ["-m"],
 
 Use `BootRootfsAsync` to boot an imported distribution and `LeanSteadyBundle.BuildAsync` to prepare boot files from .NET. [SDK usage guide](docs/usage.md#linux-sessions-from-a-net-application), [Runnable samples](samples/)
 
+Select `--jit` in the CLI or `KwemuExecutionMode.Jit` in the SDK to try kwemu JIT acceleration on the pinned kernel. The interpreter is the default. JIT benefits depend on the workload and how often it reuses compiled guest code. [JIT usage and limits](docs/usage.md#optional-kwemu-jit-acceleration), [ASLR and cross-process reuse](https://github.com/rkttu/LeanSteady/issues/3)
+
 ## Documentation
 
 - [Usage guide](docs/usage.md) for kernel preparation, rootfs images, networking, and SDK examples.

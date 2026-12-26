@@ -10,11 +10,15 @@ public static class LeanSteadyDiagnostics
     /// <param name="console">Optional caller-owned stream for Linux console bytes.</param>
     /// <param name="report">Receives host progress messages.</param>
     /// <param name="cancellationToken">Cancels verification.</param>
-    public static async Task VerifyAsync(string artifactDirectory, Stream? console = null, Action<string>? report = null,
-        CancellationToken cancellationToken = default)
+    public static Task VerifyAsync(string artifactDirectory, Stream? console = null, Action<string>? report = null,
+        CancellationToken cancellationToken = default) =>
+        VerifyAsync(artifactDirectory, console, report, cancellationToken, KwemuExecutionMode.Interpreter);
+
+    internal static async Task VerifyAsync(string artifactDirectory, Stream? console, Action<string>? report,
+        CancellationToken cancellationToken, KwemuExecutionMode executionMode)
     {
         const string path = "/tmp/sdk '입출력'.bin";
-        await using var kernel = await LeanSteadyKernel.CompileAsync(artifactDirectory, report, cancellationToken)
+        await using var kernel = await LeanSteadyKernel.CompileAsync(executionMode, artifactDirectory, report, cancellationToken)
             .ConfigureAwait(false);
         await using (var linux = await kernel.BootAsync(console, cancellationToken: cancellationToken).ConfigureAwait(false))
         {

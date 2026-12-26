@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using Wasmtime;
 
 namespace LeanSteady.Sdk;
@@ -8,17 +9,84 @@ internal static class KernelBoot
     public static string KernelPath(string artifactDirectory) =>
         Path.Combine(artifactDirectory, "unkernel-asyncify.wasm");
 
-    public static Engine CreateEngine(string artifactDirectory, IEnumerable<MountOption> mounts, Action<string> report)
+    public static CompiledKernel Compile(string artifactDirectory, IEnumerable<MountOption> mounts,
+        KwemuExecutionMode mode, Action<string> report, CancellationToken cancellationToken = default)
     {
-        using var config = new Config()
+        string path = KernelPath(artifactDirectory);
+        cancellationToken.ThrowIfCancellationRequested();
+        byte[]? wasm = mode == KwemuExecutionMode.Jit ? File.ReadAllBytes(path) : null;
+        bool enableJit = wasm is not null && SHA256.HashData(wasm).AsSpan().SequenceEqual(Convert.FromHexString(KwemuJit.KernelHash));
+        if (wasm is not null && !enableJit)
+        {
+            report("kwemu JIT requires the pinned Asyncify kernel. Using the interpreter.");
+        }
+
+        using var config = CreateConfig();
+        bool hasCache = KernelCache.Configure(config, artifactDirectory, mounts, report);
+        var engine = new Engine(config);
+        Module? module = null;
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            module = LoadKernel(engine, path, wasm, report);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (enableJit && hasCache)
+            {
+                // Preserve the trusted kernel cache while keeping generated code out of it.
+                // Transfer only native bytes just serialized by this process.
+                using var runtimeConfig = CreateConfig();
+                var runtimeEngine = new Engine(runtimeConfig);
+                try
+                {
+                    var runtimeModule = Module.Deserialize(runtimeEngine, module.Name, module.Serialize());
+                    module.Dispose();
+                    engine.Dispose();
+                    module = runtimeModule;
+                    engine = runtimeEngine;
+                }
+                catch (Exception ex) when (ex is WasmtimeException or EntryPointNotFoundException)
+                {
+                    runtimeEngine.Dispose();
+                    enableJit = false;
+                    report($"kwemu JIT could not isolate generated code from the cache. Using the interpreter. {ex.Message}");
+                }
+                catch
+                {
+                    runtimeEngine.Dispose();
+                    throw;
+                }
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            return new CompiledKernel(engine, module, enableJit);
+        }
+        catch
+        {
+            module?.Dispose();
+            engine.Dispose();
+            throw;
+        }
+    }
+
+    private static Config CreateConfig() =>
+        new Config()
             .WithMultiMemory(true)
             .WithTailCalls(true)
             .WithEpochInterruption(true);
-        KernelCache.Configure(config, artifactDirectory, mounts, report);
-        return new Engine(config);
+
+    internal sealed class CompiledKernel(Engine engine, Module module, bool enableJit) : IDisposable
+    {
+        public Engine Engine { get; } = engine;
+        public Module Module { get; } = module;
+        public bool EnableJit { get; } = enableJit;
+
+        public void Dispose()
+        {
+            Module.Dispose();
+            Engine.Dispose();
+        }
     }
 
-    public static Module LoadKernel(Engine engine, string path, Action<string> report)
+    private static Module LoadKernel(Engine engine, string path, byte[]? wasm, Action<string> report)
     {
         report("Loading the WebAssembly kernel with Wasmtime.");
         var elapsed = Stopwatch.StartNew();
@@ -29,7 +97,8 @@ internal static class KernelBoot
         {
             try
             {
-                module = Module.FromFile(engine, path);
+                module = wasm is null ? Module.FromFile(engine, path)
+                    : Module.FromBytes(engine, Path.GetFileNameWithoutExtension(path), wasm);
             }
             finally
             {
@@ -54,7 +123,7 @@ internal static class KernelBoot
         }
     }
 
-    public static void Run(Engine engine, Module module, string bootDirectory, string bootArguments,
+    public static void Run(CompiledKernel kernel, string bootDirectory, string bootArguments,
         KernelScheduler scheduler, IReadOnlyDictionary<string, DirectoryExport> exports, bool inheritInput,
         Stream? console, GuestControl? control, Action<string> report, CancellationToken cancellationToken,
         Func<IDisposable>? openTerminal = null, bool enableNetwork = false, RootfsImage? rootfs = null)
@@ -62,6 +131,7 @@ internal static class KernelBoot
         using var archiveBoot = rootfs?.Archive is { } archive
             ? MountBoot.Create(bootDirectory, archive.CreateBootScript(inheritInput)) : null;
         report("Initializing guest memory and devices.");
+        var engine = kernel.Engine;
         using var linker = new Linker(engine);
         using var store = new Store(engine);
         var wasi = new WasiConfiguration()
@@ -100,14 +170,20 @@ internal static class KernelBoot
         {
             HostConsolePoll.Define(engine, store, linker, guestMemory, vsock, network);
         }
-        DefineKernelImports(linker, module, scheduler, guestMemory, vsock, network, disk);
+        using var jit = kernel.EnableJit ? new KwemuJit(engine, store, guestMemory, cancellationToken) : null;
+        DefineKernelImports(linker, kernel.Module, scheduler, guestMemory, vsock, network, disk, jit);
 
         store.SetEpochDeadline(1);
         using var interrupt = cancellationToken.Register(engine.IncrementEpoch);
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var instance = linker.Instantiate(store, module);
+            var instance = linker.Instantiate(store, kernel.Module);
+            if (jit is not null)
+            {
+                report(jit.Bind(instance) ? "kwemu JIT enabled for this session."
+                    : "kwemu JIT could not bind the kernel table. Using the interpreter.");
+            }
             vsock?.Bind(instance);
             network?.Bind(instance);
             report("Starting Linux.");
@@ -118,10 +194,14 @@ internal static class KernelBoot
         {
             throw new OperationCanceledException("The Linux guest was stopped.", ex, cancellationToken);
         }
+        finally
+        {
+            jit?.Report(report);
+        }
     }
 
     private static void DefineKernelImports(Linker linker, Module module, KernelScheduler scheduler, Memory guestMemory,
-        GuestVsock? mount, GuestNetwork? network, GuestDisk? disk)
+        GuestVsock? mount, GuestNetwork? network, GuestDisk? disk, KwemuJit? jit)
     {
         const string ns = "unkernel";
         const int NoDevice = -19;
@@ -137,14 +217,16 @@ internal static class KernelBoot
         linker.DefineFunction(ns, "wasm_driver_console_size", () => 0);
         linker.DefineFunction(ns, "wasm_driver_virtio_init", (int _) => 0);
         GuestDisk.Define(linker, ns, guestMemory, disk);
-        linker.DefineFunction(ns, "kw_host_jit_caps", () => 0);
+        if (jit is null) linker.DefineFunction(ns, "kw_host_jit_caps", () => 0);
+        else jit.Define(linker);
         mount?.Define(linker, ns);
         network?.Define(linker, ns);
         foreach (FunctionImport import in module.Imports.OfType<FunctionImport>())
         {
             if (import.ModuleName != ns ||
                 (mount is not null && import.Name.StartsWith(GuestVsock.ImportPrefix, StringComparison.Ordinal)) ||
-                (network is not null && import.Name.StartsWith(GuestNetwork.ImportPrefix, StringComparison.Ordinal)) || import.Name is
+                (network is not null && import.Name.StartsWith(GuestNetwork.ImportPrefix, StringComparison.Ordinal)) ||
+                (jit is not null && import.Name is "kw_host_jit_compile" or "kw_host_jit_free") || import.Name is
                 "wasm_switch_to" or "wasm_snapshot_point" or "wasm_dump_stacktrace" or
                 "wasm_driver_console_size" or "wasm_driver_virtio_init" or "wasm_driver_block_info" or
                 "wasm_driver_block_submit" or "wasm_driver_block_reap" or "kw_host_jit_caps")

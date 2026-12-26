@@ -12,6 +12,8 @@ dotnet run --project src/LeanSteady.Cli -c Release -- --verify
 
 `--verify` prepares the kernel, checks unattended boot and drives a BusyBox terminal with four mounts. It calls `LeanSteadyDiagnostics.VerifyAsync` to check guest file transfers, live duplex pipes, TCP forwarding, cancellation and repeat boots. The command returns a nonzero exit code on failure and writes `boot.log`, `mounts.log` and `sdk.log` under the artifact directory's `verification/` subdirectory. Use `--verify --skip-prepare <artifact-directory>` on an extracted bundle, or `--test <artifact-directory>` for the boot check alone. The built host carries the terminal test resources and can run these commands from outside the checkout. [Host verification](../src/LeanSteady.Cli/Verification/HostVerification.cs)
 
+Run `leansteady --verify --skip-prepare --jit .artifacts` to run the same checks in JIT mode and add the kwemu regression checks. They cover rejected modules and slots, stub restoration, slot reuse, and preservation of already installed code when cancellation or the cumulative limit prevents another installation. The default SDK overload uses the interpreter in the cross-mode result check. The JIT workload verifies that two successive sessions install generated modules and each can stop while a guest CPU loop is running. The extra checks write `verification/jit.log` and report `LEANSTEADY_JIT_OK` on success. [kwemu JIT checks](../src/LeanSteady.Cli/Verification/KwemuJitVerification.cs)
+
 With prepared artifacts, run the SDK diagnostics sample from the repository root with `dotnet run --file samples/SdkDemo.cs -c Release`. On Unix, the shebang also supports `./samples/SdkDemo.cs`. Its first argument optionally selects the artifact directory. [SDK sample](../samples/SdkDemo.cs), [.NET file-based apps](https://learn.microsoft.com/en-us/dotnet/core/sdk/file-based-apps)
 
 ## Kernel bundle release verification
@@ -22,7 +24,7 @@ A local test of the combined release attachment step used a simulated GitHub CLI
 
 ## Boot verification and scope
 
-The smoke test checks that Linux mounts `/proc`, BusyBox reports `Linux 7.3.4+` and `aarch64`, a background `sleep` process completes, and the guest powers off with exit code 0. It checks the host's task-switch and stack-resume counts as well. The PoC uses a single virtual CPU and the AArch64 interpreter in the bundled BusyBox environment. [unkernel base initramfs](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/guest/base/initramfs/init)
+The smoke test checks that Linux mounts `/proc`, BusyBox reports `Linux 7.3.4+` and `aarch64`, a background `sleep` process completes, and the guest powers off with exit code 0. It checks the host's task-switch and stack-resume counts as well. The test uses a single virtual CPU and defaults to the AArch64 interpreter in the bundled BusyBox environment. [unkernel base initramfs](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/guest/base/initramfs/init)
 
 The smoke test passed on Windows x64. The same host DLL also ran the workload and powered off with exit code 0 on Ubuntu x64 under WSL. Both terminals accepted guest commands, forwarded `Ctrl+C` to the guest and restored the host terminal mode after shutdown.
 

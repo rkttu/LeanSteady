@@ -6,12 +6,12 @@ using LeanSteady.Sdk;
 using Wasmtime;
 
 const string Usage = """
-    Usage: leansteady [--interactive [--rootfs image-or-tar | --debian [--image image-or-tar]] [--network] [--forward host-port:guest-port]... [--mount host-directory [--at guest-directory] [--read-only]]...] [artifact-directory]
+    Usage: leansteady [--interactive [--rootfs image-or-tar | --debian [--image image-or-tar]] [--network] [--forward host-port:guest-port]... [--mount host-directory [--at guest-directory] [--read-only]]...] [--jit] [artifact-directory]
            leansteady --prepare artifact-directory [bundle.zip]
-           leansteady --mcp [--rootfs image-or-tar] [artifact-directory]
-           leansteady --ssh public-key-file [--port host-port] [--network] [artifact-directory]
-           leansteady --test [artifact-directory]
-           leansteady --verify [--skip-prepare] [artifact-directory]
+           leansteady --mcp [--rootfs image-or-tar] [--jit] [artifact-directory]
+           leansteady --ssh public-key-file [--port host-port] [--network] [--jit] [artifact-directory]
+           leansteady --test [--jit] [artifact-directory]
+           leansteady --verify [--skip-prepare] [--jit] [artifact-directory]
     """;
 
 try
@@ -39,8 +39,8 @@ try
             mcpRootfs = Path.GetFullPath(args[2]);
             mcpOffset = 3;
         }
-        if (!TryArtifactDirectory(args.AsSpan(mcpOffset), out string artifacts)) return UsageError();
-        await HostMcp.RunAsync(artifacts, mcpRootfs, Report);
+        if (!TryBootOptions(args.AsSpan(mcpOffset), out string artifacts, out var mcpMode)) return UsageError();
+        await HostMcp.RunAsync(artifacts, mcpRootfs, Report, mcpMode);
         return 0;
     }
 
@@ -48,8 +48,8 @@ try
     {
         bool smokeOnly = args[0] == "--test";
         bool skipPrepare = !smokeOnly && args.Length > 1 && args[1] == "--skip-prepare";
-        if (!TryArtifactDirectory(args.AsSpan(skipPrepare ? 2 : 1), out string artifacts)) return UsageError();
-        await HostVerification.RunAsync(artifacts, smokeOnly, prepare: !smokeOnly && !skipPrepare);
+        if (!TryBootOptions(args.AsSpan(skipPrepare ? 2 : 1), out string artifacts, out var testMode)) return UsageError();
+        await HostVerification.RunAsync(artifacts, smokeOnly, prepare: !smokeOnly && !skipPrepare, testMode);
         return 0;
     }
 
@@ -67,8 +67,8 @@ try
         }
         bool sshNetwork = sshOffset < args.Length && args[sshOffset] == "--network";
         if (sshNetwork) sshOffset++;
-        if (!TryArtifactDirectory(args.AsSpan(sshOffset), out string artifacts)) return UsageError();
-        await HostSsh.RunAsync(artifacts, args[1], port, sshNetwork);
+        if (!TryBootOptions(args.AsSpan(sshOffset), out string artifacts, out var sshMode)) return UsageError();
+        await HostSsh.RunAsync(artifacts, args[1], port, sshNetwork, sshMode);
         return 0;
     }
 
@@ -116,7 +116,7 @@ try
             return UsageError();
         }
     }
-    if (!TryArtifactDirectory(args.AsSpan(offset), out string artifactDirectory)) return UsageError();
+    if (!TryBootOptions(args.AsSpan(offset), out string artifactDirectory, out var executionMode)) return UsageError();
 
     if (interactive && Console.IsInputRedirected)
     {
@@ -129,7 +129,7 @@ try
     using var rootfs = useRootfs
         ? await RootfsImage.ResolveAsync(artifactDirectory, imagePath, Report, CancellationToken.None) : null;
     return HostBoot.Run(artifactDirectory, interactive, mountOptions, Report,
-        enableNetwork: enableNetwork, forwardOptions: forwards, rootfs: rootfs);
+        enableNetwork: enableNetwork, forwardOptions: forwards, rootfs: rootfs, executionMode: executionMode);
 }
 catch (FileNotFoundException ex)
 {
@@ -144,8 +144,14 @@ catch (Exception ex) when (ex is WasmtimeException or HttpRequestException or So
     return 1;
 }
 
-static bool TryArtifactDirectory(ReadOnlySpan<string> paths, out string directory)
+static bool TryBootOptions(ReadOnlySpan<string> paths, out string directory, out KwemuExecutionMode executionMode)
 {
+    executionMode = KwemuExecutionMode.Interpreter;
+    if (paths is ["--jit", ..])
+    {
+        executionMode = KwemuExecutionMode.Jit;
+        paths = paths[1..];
+    }
     directory = "";
     if (paths.Length > 1 || (paths.Length == 1 && paths[0].StartsWith("--", StringComparison.Ordinal)))
     {

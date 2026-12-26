@@ -10,7 +10,8 @@ using Wasmtime;
 
 namespace LeanSteady.Cli;
 
-internal sealed class HostMcp(string artifactDirectory, string? rootfs, Stream console, Action<string> report) : IAsyncDisposable
+internal sealed class HostMcp(string artifactDirectory, string? rootfs, Stream console, Action<string> report,
+    KwemuExecutionMode executionMode) : IAsyncDisposable
 {
     private const int ByteLimit = 64 * 1024;
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(30);
@@ -59,10 +60,11 @@ internal sealed class HostMcp(string artifactDirectory, string? rootfs, Stream c
     private LeanSteadyKernel? _kernel;
     private LeanSteadySession? _session;
 
-    public static async Task RunAsync(string artifactDirectory, string? rootfs, Action<string> report)
+    public static async Task RunAsync(string artifactDirectory, string? rootfs, Action<string> report,
+        KwemuExecutionMode executionMode)
     {
         using var console = Console.OpenStandardError();
-        await using var guest = new HostMcp(artifactDirectory, rootfs, console, report);
+        await using var guest = new HostMcp(artifactDirectory, rootfs, console, report, executionMode);
         var options = new McpServerOptions
         {
             ServerInfo = new Implementation { Name = "leansteady", Version = typeof(HostMcp).Assembly.GetName().Version!.ToString(3) },
@@ -135,7 +137,7 @@ internal sealed class HostMcp(string artifactDirectory, string? rootfs, Stream c
         if (_session is not { Completion.IsCompleted: false })
         {
             await StopAsync();
-            _kernel ??= await LeanSteadyKernel.CompileAsync(artifactDirectory, report, cancellationToken);
+            _kernel ??= await LeanSteadyKernel.CompileAsync(executionMode, artifactDirectory, report, cancellationToken);
             _session = rootfs is null
                 ? await _kernel.BootAsync(console, cancellationToken: cancellationToken)
                 : await _kernel.BootRootfsAsync(rootfs, console: console, cancellationToken: cancellationToken);

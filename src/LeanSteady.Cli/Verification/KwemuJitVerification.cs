@@ -8,6 +8,7 @@ internal static class KwemuJitVerification
     {
         VerifyAdapter();
         VerifyAdapter(cancelBeforeLimit: true);
+        VerifyReentrantCancellation();
         report("kwemu JIT adapter checks passed.");
 
         const string workload = """
@@ -63,7 +64,7 @@ internal static class KwemuJitVerification
                 throw new InvalidOperationException("The JIT guest loop completed without cancellation.");
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
-            Require(linux.Completion.IsCompletedSuccessfully, "JIT session stops and disposes its Store");
+            await linux.Completion.WaitAsync(cancellationToken);
             Require(installedSessions == run, "each JIT session installs generated modules");
         }
 
@@ -75,6 +76,46 @@ internal static class KwemuJitVerification
             Require(exit == 0, "guest workload exit status");
             return Encoding.UTF8.GetString(output.ToArray());
         }
+    }
+
+    private static void VerifyReentrantCancellation()
+    {
+        using var config = new Config().WithEpochInterruption(true);
+        using var engine = new Engine(config);
+        using var store = new Store(engine);
+        using var linker = new Linker(engine);
+        using var stop = new CancellationTokenSource();
+        using var interrupt = stop.Token.Register(engine.IncrementEpoch);
+        var scheduler = new KernelScheduler();
+        scheduler.Define(linker, "unkernel", stop.Token);
+        linker.DefineFunction("test", "cancel", stop.Cancel);
+        using var module = Module.FromText(engine, "reentrant-cancellation", """
+            (module
+              (import "unkernel" "wasm_switch_to" (func $switch (param i64 i64 i32 i32) (result i64)))
+              (import "test" "cancel" (func $cancel))
+              (memory (export "poc_asyncify_memory") 2)
+              (func (export "_start") i64.const 0 i64.const 1 i32.const 0 i32.const 0 call $switch drop)
+              (func (export "ret_from_fork") (param i64 i64))
+              (func (export "asyncify_start_unwind") (param i32))
+              (func (export "asyncify_stop_unwind"))
+              (func (export "asyncify_start_rewind") (param i32))
+              (func (export "asyncify_stop_rewind"))
+              (func (export "asyncify_get_state") (result i32)
+                call $cancel
+                (loop $wait br $wait)
+                unreachable))
+            """);
+        var instance = linker.Instantiate(store, module);
+        store.SetEpochDeadline(1);
+        try
+        {
+            scheduler.Run(instance);
+        }
+        catch (WasmtimeException ex) when (KernelBoot.IsCancellationInterrupt(ex, stop.Token))
+        {
+            return;
+        }
+        throw new InvalidOperationException("The reentrant scheduler call completed without an epoch interrupt.");
     }
 
     private static void VerifyAdapter(bool cancelBeforeLimit = false)

@@ -185,7 +185,8 @@ internal static class KernelBoot
             HostConsolePoll.Define(engine, store, linker, guestMemory, vsock, network);
         }
         using var jit = kernel.EnableJit ? new KwemuJit(engine, store, guestMemory, cancellationToken) : null;
-        DefineKernelImports(linker, kernel.Module, scheduler, guestMemory, vsock, network, disk, jit);
+        DefineKernelImports(linker, kernel.Module, scheduler, guestMemory, vsock, network, disk, jit,
+            cancellationToken);
 
         store.SetEpochDeadline(1);
         using var interrupt = cancellationToken.Register(engine.IncrementEpoch);
@@ -204,7 +205,7 @@ internal static class KernelBoot
             using var terminal = openTerminal?.Invoke();
             scheduler.Run(instance);
         }
-        catch (TrapException ex) when (ex.Type == TrapCode.Interrupt && cancellationToken.IsCancellationRequested)
+        catch (WasmtimeException ex) when (IsCancellationInterrupt(ex, cancellationToken))
         {
             throw new OperationCanceledException("The Linux guest was stopped.", ex, cancellationToken);
         }
@@ -214,12 +215,18 @@ internal static class KernelBoot
         }
     }
 
+    internal static bool IsCancellationInterrupt(WasmtimeException exception, CancellationToken cancellationToken) =>
+        cancellationToken.IsCancellationRequested &&
+        (exception is TrapException { Type: TrapCode.Interrupt } ||
+         exception.InnerException is OperationCanceledException { InnerException: TrapException { Type: TrapCode.Interrupt } } stopped &&
+         stopped.CancellationToken == cancellationToken);
+
     private static void DefineKernelImports(Linker linker, Module module, KernelScheduler scheduler, Memory guestMemory,
-        GuestVsock? mount, GuestNetwork? network, GuestDisk? disk, KwemuJit? jit)
+        GuestVsock? mount, GuestNetwork? network, GuestDisk? disk, KwemuJit? jit, CancellationToken cancellationToken)
     {
         const string ns = "unkernel";
         const int NoDevice = -19;
-        linker.DefineFunction<long, long, int, int, long>(ns, "wasm_switch_to", scheduler.Switch);
+        scheduler.Define(linker, ns, cancellationToken);
         linker.DefineFunction(ns, "wasm_snapshot_point", (int _, long _, long _, long _) => -16);
         linker.DefineFunction(ns, "wasm_dump_stacktrace", (long buffer, long capacity) =>
         {

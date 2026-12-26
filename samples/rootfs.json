@@ -55,9 +55,9 @@
   },
   "opensuse": {
     "displayName": "openSUSE Tumbleweed",
-    "url": "https://registry.opensuse.org/v2/opensuse/tumbleweed/blobs/sha256:6f4ca34a5f45b52b154d7be3d942e716d6f11918719796bdbb033d2d654eb3e2",
+    "url": "https://registry.opensuse.org/v2/opensuse/tumbleweed/blobs/sha256:b8ddb30f78f089f6626d15ce78878d6892293deaf253bc9b88919b7094a6469e",
     "fileName": "opensuse-tumbleweed-arm64.tar.gz",
-    "sha256": "6f4ca34a5f45b52b154d7be3d942e716d6f11918719796bdbb033d2d654eb3e2"
+    "sha256": "b8ddb30f78f089f6626d15ce78878d6892293deaf253bc9b88919b7094a6469e"
   },
   "oraclelinux": {
     "displayName": "Oracle Linux",

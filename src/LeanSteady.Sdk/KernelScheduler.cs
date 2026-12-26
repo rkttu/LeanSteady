@@ -23,6 +23,24 @@ internal sealed class KernelScheduler
     public int Switches { get; private set; }
     public int Resumes { get; private set; }
 
+    public void Define(Linker linker, string module, CancellationToken cancellationToken)
+    {
+        linker.DefineFunction<long, long, int, int, long>(module, "wasm_switch_to", SwitchTask);
+
+        long SwitchTask(long previous, long next, int nextIsNew, int previousDead)
+        {
+            try
+            {
+                return Switch(previous, next, nextIsNew, previousDead);
+            }
+            catch (TrapException ex) when (ex.Type == TrapCode.Interrupt && cancellationToken.IsCancellationRequested)
+            {
+                // A reentrant trap loses its code when Wasmtime carries it across a host callback.
+                throw new OperationCanceledException("The Linux guest was stopped.", ex, cancellationToken);
+            }
+        }
+    }
+
     public void Run(Instance instance)
     {
         _stackMemory = instance.GetMemory("poc_asyncify_memory") ?? throw Missing("poc_asyncify_memory");
@@ -88,7 +106,7 @@ internal sealed class KernelScheduler
         throw new InvalidOperationException("The kernel returned without switching tasks or powering off.");
     }
 
-    public long Switch(long previous, long next, int nextIsNew, int previousDead)
+    private long Switch(long previous, long next, int nextIsNew, int previousDead)
     {
         if (_getState() == Rewinding)
         {

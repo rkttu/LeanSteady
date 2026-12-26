@@ -76,6 +76,9 @@ jobs:
       - name: Verify the published CLI and SDK
         shell: pwsh
         run: '& "./.artifacts/native-aot/cli/${{ matrix.cli }}" --verify .artifacts/native-aot/bundle'
+      - name: Verify opt-in kwemu JIT through the published CLI
+        shell: pwsh
+        run: '& "./.artifacts/native-aot/cli/${{ matrix.cli }}" --verify --skip-prepare --jit .artifacts/native-aot/bundle'
       - name: Verify MCP through the published Native AOT CLI
         run: >
           ${{ matrix.python }} .github/scripts/verify_mcp.py

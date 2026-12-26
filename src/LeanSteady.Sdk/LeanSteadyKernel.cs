@@ -1,22 +1,18 @@
-using Wasmtime;
-
 namespace LeanSteady.Sdk;
 
 /// <summary>A Wasmtime-compiled kernel that can boot successive Linux sessions.</summary>
 public sealed class LeanSteadyKernel : IAsyncDisposable
 {
-    private readonly Engine _engine;
-    private readonly Module _module;
+    private readonly KernelBoot.CompiledKernel _kernel;
     private readonly string _bootDirectory;
     private readonly Action<string> _report;
     private readonly object _gate = new();
     private LeanSteadySession? _active;
     private Task? _disposal;
 
-    private LeanSteadyKernel(Engine engine, Module module, string bootDirectory, Action<string> report)
+    private LeanSteadyKernel(KernelBoot.CompiledKernel kernel, string bootDirectory, Action<string> report)
     {
-        _engine = engine;
-        _module = module;
+        _kernel = kernel;
         _bootDirectory = bootDirectory;
         _report = report;
     }
@@ -24,8 +20,20 @@ public sealed class LeanSteadyKernel : IAsyncDisposable
     /// <summary>Compiles or loads the prepared kernel and populates the host's Wasmtime disk cache when available.</summary>
     /// <remarks>Cancellation takes effect before or after the native compilation call.</remarks>
     public static Task<LeanSteadyKernel> CompileAsync(string artifactDirectory, Action<string>? report = null,
+        CancellationToken cancellationToken = default) =>
+        CompileAsync(KwemuExecutionMode.Interpreter, artifactDirectory, report, cancellationToken);
+
+    /// <summary>Compiles or loads the prepared kernel and selects the kwemu execution mode for its sessions.</summary>
+    /// <param name="executionMode">Guest execution mode. JIT uses the interpreter when the pinned ABI is unavailable.</param>
+    /// <param name="artifactDirectory">Directory containing the prepared kernel and initramfs.</param>
+    /// <param name="report">Receives host progress and session diagnostics.</param>
+    /// <param name="cancellationToken">Cancels preparation before or after native compilation.</param>
+    public static Task<LeanSteadyKernel> CompileAsync(KwemuExecutionMode executionMode,
+        string artifactDirectory, Action<string>? report = null,
         CancellationToken cancellationToken = default)
     {
+        if (executionMode is not (KwemuExecutionMode.Interpreter or KwemuExecutionMode.Jit))
+            throw new ArgumentOutOfRangeException(nameof(executionMode));
         ArgumentException.ThrowIfNullOrEmpty(artifactDirectory);
         string directory = Path.GetFullPath(artifactDirectory);
         string kernelPath = KernelBoot.KernelPath(directory);
@@ -36,25 +44,9 @@ public sealed class LeanSteadyKernel : IAsyncDisposable
         }
 
         report ??= _ => { };
-        return Task.Run(() =>
-        {
-            var engine = KernelBoot.CreateEngine(directory, [], report);
-            try
-            {
-                var module = KernelBoot.LoadKernel(engine, kernelPath, report);
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    module.Dispose();
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-                return new LeanSteadyKernel(engine, module, bootDirectory, report);
-            }
-            catch
-            {
-                engine.Dispose();
-                throw;
-            }
-        }, cancellationToken);
+        return Task.Run(() => new LeanSteadyKernel(
+            KernelBoot.Compile(directory, [], executionMode, report, cancellationToken), bootDirectory, report),
+            cancellationToken);
     }
 
     /// <summary>Starts Linux and waits until it can run commands. A compiled kernel supports one active session.</summary>
@@ -113,7 +105,7 @@ public sealed class LeanSteadyKernel : IAsyncDisposable
         lock (_gate)
         {
             CheckAvailable();
-            _active = session = new LeanSteadySession(_engine, _module, _bootDirectory, console, _report, enableNetwork, rootfs);
+            _active = session = new LeanSteadySession(_kernel, _bootDirectory, console, _report, enableNetwork, rootfs);
         }
 
         try
@@ -159,8 +151,7 @@ public sealed class LeanSteadyKernel : IAsyncDisposable
         }
         finally
         {
-            _module.Dispose();
-            _engine.Dispose();
+            _kernel.Dispose();
         }
     }
 }

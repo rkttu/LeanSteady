@@ -33,6 +33,37 @@ int exitCode = await linux.RunAsync("/bin/cat",
 
 Distribute the prepared `unkernel-asyncify.wasm` and `boot/initrd` together. The same files and API work with Wasmtime's x64 or ARM64 native library for the host OS. The guest userspace remains AArch64. `CompileAsync` can run before the first boot, including in a separate warmup process. It stores native code in the artifact directory's Wasmtime cache when available. Each host target needs a compatible cache entry for its OS, CPU and Wasmtime configuration. Within one process, a compiled kernel supports one running session at a time and can boot again after disposal of that session. [Wasmtime precompilation](https://docs.wasmtime.dev/examples-pre-compiling-wasm.html), [Wasmtime NuGet package](https://www.nuget.org/packages/Wasmtime/50.0.1)
 
+## Optional kwemu JIT acceleration
+
+To opt in, place `--jit` after the other boot options and before the kernel directory. The flag also works with `--ssh`, `--mcp`, `--test`, and `--verify`.
+
+```sh
+leansteady --interactive --jit .artifacts
+```
+
+### SDK execution mode
+
+Select the mode when compiling the kernel. It applies to each subsequent BusyBox or rootfs session on that kernel. The existing `CompileAsync(".artifacts")` overload and CLI commands without `--jit` use the interpreter.
+
+```csharp
+await using var kernel = await LeanSteadyKernel.CompileAsync(KwemuExecutionMode.Jit, ".artifacts", Console.Error.WriteLine);
+await using var linux = await kernel.BootAsync();
+```
+
+### Kernel compatibility and session limits
+
+The host enables JIT for the verified single-CPU Asyncify kernel produced from the pinned unkernel release. Other kernel builds continue in interpreter mode. Wasmtime validates the generated modules and gives them access to the kernel's non-shared guest memory. The existing kernel disk cache still applies when available. Generated modules stay in memory, and Wasmtime releases their instances when the session's Store closes. [Pinned bundle build](../src/LeanSteady.Sdk/LeanSteadyBundle.cs), [kwemu JIT ABI](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/src/emu/jitcore.zig), [Wasmtime Store lifetime](https://docs.wasmtime.dev/api/wasmtime/struct.Store.html)
+
+Each session accepts up to 256 compilation attempts, 2 MiB of Wasm input in total, and a 32 KiB maximum per module. Admitted requests count toward the attempt and byte limits even if validation or compilation fails. The host stops accepting compilation requests after five seconds of cumulative callback work. An in-progress native compile can finish after the budget or a cancellation request. Compilation failures and limit refusals send the affected blocks back to the interpreter. Valid installed blocks can keep running until kwemu invalidates them. After the host reaches a limit, kwemu may still translate hot blocks and send requests that the host declines immediately. [Host adapter and limits](../src/LeanSteady.Sdk/KwemuJit.cs), [Upstream compile and fallback path](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/src/emu/jitcore.zig#L1858)
+
+### Workload performance and reuse
+
+After its first successful installation, the host asks kwemu through the upstream ABI to double the execution threshold for newly decoded blocks. This lets short-lived blocks run longer in the interpreter before they take up the session's compilation budget. [Host adapter](../src/LeanSteady.Sdk/KwemuJit.cs), [Upstream threshold contract](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/src/emu/jitcore.zig#L329)
+
+Reusing a live `LeanSteadySession` or MCP guest avoids another guest boot. When a fresh guest filesystem is needed, shut down the session and boot again from the same `LeanSteadyKernel`. The MCP server keeps its compiled kernel across `guest_shutdown` and `guest_boot`. A fresh session starts with a fresh Store and JIT budget. [SDK kernel and session lifecycle](../src/LeanSteady.Sdk/LeanSteadyKernel.cs), [MCP lifecycle](../src/LeanSteady.Cli/HostMcp.cs)
+
+Guest ASLR stays enabled. A new guest process can place the same program at a different guest address, which can make kwemu translate the same file-backed code again. Short commands and repeated launches can spend more time compiling than they save. A hot loop in one long-running guest process has more opportunity to reuse code. Compare wall time and peak memory on your workload before opting in. Address-independent translation and reuse across guest processes are tracked separately. [LeanSteady issue #3](https://github.com/rkttu/LeanSteady/issues/3)
+
 ## Manual bundle builds through the SDK
 
 With Node.js 24 or later on PATH, a .NET application can use the workflow's build API to prepare the boot files and optionally create a release ZIP and checksum. The following call writes the prepared files to `.artifacts` and the distribution files to `.artifacts/release/`. [Binaryen 132](https://github.com/WebAssembly/binaryen/tree/version_132)

@@ -33,6 +33,37 @@ int exitCode = await linux.RunAsync("/bin/cat",
 
 준비한 `unkernel-asyncify.wasm`과 `boot/initrd`를 함께 배포할 수 있습니다. x64와 ARM64 호스트에서 같은 파일과 API를 사용하고 Wasmtime은 호스트 운영체제와 아키텍처에 맞는 네이티브 라이브러리를 로드합니다. 게스트 사용자 공간은 AArch64를 사용합니다. `CompileAsync`는 첫 부팅 전에 호출할 수 있으며 별도 프로세스에서 디스크 캐시를 채우는 데도 사용할 수 있습니다. 캐시의 네이티브 코드는 호스트 운영체제, CPU, Wasmtime 설정이 호환되는 환경에서 재사용합니다. 한 프로세스에서는 컴파일한 커널로 세션 하나를 실행하고 해당 세션을 정리한 뒤 다시 부팅할 수 있습니다. [Wasmtime 사전 컴파일](https://docs.wasmtime.dev/examples-pre-compiling-wasm.html), [Wasmtime NuGet 패키지](https://www.nuget.org/packages/Wasmtime/50.0.1)
 
+## 선택 기능인 kwemu JIT 가속
+
+CLI에서 JIT를 선택할 때는 다른 부팅 옵션 뒤와 커널 디렉터리 앞에 `--jit`를 넣습니다. `--ssh`, `--mcp`, `--test`, `--verify`에서도 같은 위치에 지정할 수 있습니다.
+
+```sh
+leansteady --interactive --jit .artifacts
+```
+
+### SDK 실행 모드
+
+SDK는 커널을 컴파일할 때 실행 모드를 선택합니다. 이후 해당 커널에서 시작하는 BusyBox와 rootfs 세션에 그 모드를 적용합니다. 기존 `CompileAsync(".artifacts")` 호출과 `--jit`를 생략한 CLI 명령은 해석기를 사용합니다. [SDK 실행 모드](../src/LeanSteady.Sdk/LeanSteadyKernel.cs)
+
+```csharp
+await using var kernel = await LeanSteadyKernel.CompileAsync(KwemuExecutionMode.Jit, ".artifacts", Console.Error.WriteLine);
+await using var linux = await kernel.BootAsync();
+```
+
+### 커널 호환성과 세션 한도
+
+호스트는 고정 unkernel 릴리스에서 만든 단일 CPU Asyncify 커널을 검증하고 JIT를 활성화합니다. 다른 커널 빌드에서는 해석기로 부팅합니다. Wasmtime은 생성 모듈을 검증하고 비공유 게스트 메모리를 연결합니다. 디스크 캐시를 사용할 수 있는 환경에서는 기존과 같이 커널 컴파일 결과를 저장합니다. 생성 모듈은 메모리에 보관하며 Wasmtime은 세션의 Store를 닫을 때 인스턴스를 해제합니다. [고정 번들 빌드](../src/LeanSteady.Sdk/LeanSteadyBundle.cs), [kwemu JIT ABI](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/src/emu/jitcore.zig), [Wasmtime Store 수명](https://docs.wasmtime.dev/api/wasmtime/struct.Store.html)
+
+세션당 컴파일 시도는 256회, Wasm 입력은 합계 2 MiB와 모듈당 32 KiB까지 허용합니다. 한도 검사를 통과한 요청은 모듈 검증이나 컴파일에서 실패해도 시도 횟수와 입력 바이트 누적량에 포함합니다. 컴파일 콜백의 누적 작업 시간이 5초에 이르면 새 요청을 거절합니다. 진행 중인 네이티브 컴파일은 한도에 도달하거나 취소를 요청한 뒤에 완료할 수 있습니다. 호스트가 컴파일에 실패하거나 새 요청을 거절하면 kwemu는 해당 블록을 해석기로 실행합니다. 이미 설치한 코드는 kwemu가 무효화할 때까지 사용할 수 있습니다. 한도에 도달한 뒤에도 kwemu는 자주 실행하는 블록을 번역해 요청할 수 있으며 호스트는 해당 요청을 즉시 거절합니다. [JIT 어댑터와 한도](../src/LeanSteady.Sdk/KwemuJit.cs), [업스트림 컴파일 및 대체 경로](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/src/emu/jitcore.zig#L1858)
+
+### 작업별 성능과 재사용 범위
+
+호스트는 첫 설치에 성공한 뒤 업스트림 ABI를 통해 새로 디코딩하는 블록의 컴파일 임계값을 두 배로 높입니다. 실행 횟수가 적은 블록은 해석기에서 더 오래 실행하므로 세션 컴파일 한도를 일찍 소비할 가능성이 줄어듭니다. [JIT 어댑터](../src/LeanSteady.Sdk/KwemuJit.cs), [업스트림 임계값 규약](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/src/emu/jitcore.zig#L329)
+
+실행 중인 `LeanSteadySession`이나 MCP 게스트를 그대로 사용하면 다시 부팅하는 비용을 줄일 수 있습니다. 새 게스트 파일 시스템이 필요하면 세션을 종료하고 같은 `LeanSteadyKernel`로 다시 부팅할 수 있습니다. MCP 서버는 `guest_shutdown` 뒤 `guest_boot`를 호출하면 컴파일한 커널을 재사용합니다. 새 세션은 새 Store를 만들고 JIT 사용량을 처음부터 집계합니다. [SDK 커널과 세션 수명](../src/LeanSteady.Sdk/LeanSteadyKernel.cs), [MCP 세션 수명](../src/LeanSteady.Cli/HostMcp.cs)
+
+게스트 ASLR은 계속 적용합니다. 새 게스트 프로세스가 같은 프로그램을 다른 게스트 주소에 배치하면 kwemu가 같은 파일의 명령을 다시 번역할 수 있습니다. 짧은 명령과 반복 실행에서는 컴파일 비용이 실행에서 절약한 시간보다 커질 수 있습니다. 한 게스트 프로세스에서 같은 루프를 오래 실행하면 기존 컴파일 결과를 재사용할 기회가 많습니다. JIT 사용 여부는 실제 작업의 경과 시간과 최대 메모리를 비교해 판단할 수 있습니다. 주소 독립 번역과 게스트 프로세스 간 재사용은 장기 이슈에서 다룹니다. [LeanSteady 이슈 #3](https://github.com/rkttu/LeanSteady/issues/3)
+
 ## SDK API로 커널 번들 수동 빌드
 
 Node.js 24 이상을 PATH에서 실행할 수 있으면 .NET 애플리케이션에서 부팅 파일을 준비하고 필요에 따라 ZIP과 체크섬도 만들 수 있습니다. 다음 코드는 부팅 파일을 `.artifacts`에 저장하고 배포 파일을 `.artifacts/release/`에 저장합니다. [Binaryen 132](https://github.com/WebAssembly/binaryen/tree/version_132)

@@ -63,6 +63,8 @@ return await linux.RunAsync("/bin/uname", ["-m"],
 
 `BootRootfsAsync`로 가져온 배포판을 부팅하거나 `LeanSteadyBundle.BuildAsync`로 .NET 애플리케이션에서 부팅 파일을 준비할 수 있습니다. [SDK 사용 가이드](docs/usage.ko.md#net-애플리케이션에서-linux-세션-사용), [실행 가능한 예제](samples/)
 
+고정 커널에서 kwemu JIT를 사용하려면 CLI에 `--jit`를 전달하거나 SDK에서 `KwemuExecutionMode.Jit`를 선택합니다. 기본 모드에서는 게스트 명령을 해석기로 실행합니다. JIT의 효과는 작업과 컴파일된 게스트 코드의 재사용 빈도에 따라 달라집니다. [JIT 사용법과 한도](docs/usage.ko.md#선택-기능인-kwemu-jit-가속), [ASLR과 프로세스 간 재사용](https://github.com/rkttu/LeanSteady/issues/3)
+
 ## 문서
 
 - [사용 가이드](docs/usage.ko.md)에서 커널 준비, rootfs 이미지, 네트워크와 SDK 사용법을 확인할 수 있습니다.

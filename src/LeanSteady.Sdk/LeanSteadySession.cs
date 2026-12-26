@@ -21,13 +21,13 @@ public sealed class LeanSteadySession : IAsyncDisposable
     private Task? _disposal;
     private int _sshActive;
 
-    internal LeanSteadySession(Engine engine, Module module, string bootDirectory, Stream? console, Action<string> report,
+    internal LeanSteadySession(KernelBoot.CompiledKernel kernel, string bootDirectory, Stream? console, Action<string> report,
         bool enableNetwork, RootfsImage? rootfs)
     {
         _lifetime = _stop.Token;
         _artifactDirectory = Path.GetDirectoryName(bootDirectory)!;
         _rootfs = rootfs;
-        Completion = Task.Factory.StartNew(() => RunGuest(engine, module, bootDirectory, console, report, enableNetwork),
+        Completion = Task.Factory.StartNew(() => RunGuest(kernel, bootDirectory, console, report, enableNetwork),
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
@@ -239,7 +239,7 @@ public sealed class LeanSteadySession : IAsyncDisposable
         }
     }
 
-    private void RunGuest(Engine engine, Module module, string bootDirectory, Stream? console, Action<string> report,
+    private void RunGuest(KernelBoot.CompiledKernel kernel, string bootDirectory, Stream? console, Action<string> report,
         bool enableNetwork)
     {
         using var rootfs = _rootfs;
@@ -251,7 +251,7 @@ public sealed class LeanSteadySession : IAsyncDisposable
             const string loopback = "/bin/busybox ip link set lo up\n";
             string script = InitScript + (enableNetwork ? GuestNetwork.SetupScript : loopback) + "exec /usr/bin/kwbox tty serve";
             using var boot = rootfs is null ? MountBoot.Create(bootDirectory, script) : null;
-            KernelBoot.Run(engine, module, boot?.DirectoryPath ?? bootDirectory,
+            KernelBoot.Run(kernel, boot?.DirectoryPath ?? bootDirectory,
                 boot is null ? RootfsImage.BootArguments : MountBoot.BootArgs, new KernelScheduler(),
                 new Dictionary<string, DirectoryExport>(), inheritInput: false, console, control, report, _lifetime,
                 enableNetwork: enableNetwork, rootfs: rootfs);

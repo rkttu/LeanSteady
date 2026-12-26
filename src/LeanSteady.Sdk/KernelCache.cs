@@ -4,7 +4,7 @@ using Wasmtime;
 
 internal static class KernelCache
 {
-    public static void Configure(Config config, string artifactDirectory, IEnumerable<MountOption> mounts, Action<string> report)
+    public static bool Configure(Config config, string artifactDirectory, IEnumerable<MountOption> mounts, Action<string> report)
     {
         string? configPath = null;
         try
@@ -14,12 +14,12 @@ internal static class KernelCache
             {
                 // A writable export must not expose native code that the host may later load.
                 report("Wasmtime disk cache skipped because it overlaps a writable guest mount.");
-                return;
+                return false;
             }
             if (new DirectoryInfo(cacheDirectory).LinkTarget is not null)
             {
                 report("Wasmtime disk cache skipped because its directory is a link.");
-                return;
+                return false;
             }
 
             configPath = Path.GetTempFileName();
@@ -29,7 +29,7 @@ internal static class KernelCache
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or WasmtimeException or EntryPointNotFoundException)
         {
             report($"Wasmtime disk cache unavailable: {ex.Message}");
-            return;
+            return false;
         }
         finally
         {
@@ -47,6 +47,7 @@ internal static class KernelCache
         }
 
         report("Wasmtime disk cache enabled.");
+        return true;
     }
 
     private static string ResolveDirectory(string path)

@@ -15,7 +15,7 @@ internal static class HostVerification
         @"^\[\s*[0-9.]+\] Linux version "
     ];
 
-    public static async Task RunAsync(string artifactDirectory, bool smokeOnly, bool prepare)
+    public static async Task RunAsync(string artifactDirectory, bool smokeOnly, bool prepare, KwemuExecutionMode executionMode)
     {
         if (prepare)
         {
@@ -25,25 +25,32 @@ internal static class HostVerification
         string logDirectory = Path.Combine(artifactDirectory, "verification");
         Directory.CreateDirectory(logDirectory);
         using var console = Console.OpenStandardOutput();
-        VerifyBoot(artifactDirectory, Path.Combine(logDirectory, "boot.log"), console);
+        VerifyBoot(artifactDirectory, Path.Combine(logDirectory, "boot.log"), console, executionMode);
         if (!smokeOnly)
         {
-            await VerifyMountsAsync(artifactDirectory, logDirectory);
+            await VerifyMountsAsync(artifactDirectory, logDirectory, executionMode);
             using var log = new VerificationLog(Path.Combine(logDirectory, "sdk.log"), console);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-            await LeanSteadyDiagnostics.VerifyAsync(artifactDirectory, log, log.Report, timeout.Token);
+            await LeanSteadyDiagnostics.VerifyAsync(artifactDirectory, log, log.Report, timeout.Token, executionMode);
             log.Report("LEANSTEADY_SDK_OK");
+            if (executionMode == KwemuExecutionMode.Jit)
+            {
+                using var jitLog = new VerificationLog(Path.Combine(logDirectory, "jit.log"), console);
+                using var jitTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                await KwemuJitVerification.RunAsync(artifactDirectory, jitLog.Report, jitTimeout.Token);
+                jitLog.Report("LEANSTEADY_JIT_OK");
+            }
         }
 
         Console.WriteLine($"Verification passed. Logs are in {logDirectory}.");
     }
 
-    private static void VerifyBoot(string artifactDirectory, string logPath, Stream console)
+    private static void VerifyBoot(string artifactDirectory, string logPath, Stream console, KwemuExecutionMode executionMode)
     {
         int exitCode;
         using (var log = new VerificationLog(logPath, console))
         {
-            exitCode = HostBoot.Run(artifactDirectory, interactive: false, [], log.Report, log);
+            exitCode = HostBoot.Run(artifactDirectory, interactive: false, [], log.Report, log, executionMode: executionMode);
         }
 
         string boot = File.ReadAllText(logPath);
@@ -59,7 +66,7 @@ internal static class HostVerification
         }
     }
 
-    private static async Task VerifyMountsAsync(string artifactDirectory, string logDirectory)
+    private static async Task VerifyMountsAsync(string artifactDirectory, string logDirectory, KwemuExecutionMode executionMode)
     {
         var tools = Directory.CreateTempSubdirectory("leansteady-verify-");
         try
@@ -77,7 +84,8 @@ internal static class HostVerification
             string launcher = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot locate the host executable.");
             var arguments = new List<string>
             {
-                Path.Combine(tools.FullName, "mounts.mjs"), artifactDirectory, logDirectory, launcher
+                Path.Combine(tools.FullName, "mounts.mjs"), artifactDirectory, logDirectory,
+                executionMode == KwemuExecutionMode.Jit ? "jit" : "interpreter", launcher
             };
             if (Path.GetFileNameWithoutExtension(launcher).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
             {

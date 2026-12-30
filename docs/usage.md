@@ -162,7 +162,7 @@ The generic Arch Linux ARM download includes the board kernel and firmware. Copy
 
 ```sh
 bsdtar --format=gnutar -cf arch-arm64-rootfs.tar --exclude './boot' --exclude './usr/lib/firmware' "@ArchLinuxARM-aarch64-latest.tar.gz"
-xz -dc stage3-arm64-openrc-20261206T234605Z.tar.xz > gentoo-arm64-rootfs.tar
+xz -dc stage3-arm64-openrc-20261227T234611Z.tar.xz > gentoo-arm64-rootfs.tar
 ```
 
 ## RHEL-family ARM64 container exports

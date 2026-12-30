@@ -162,7 +162,7 @@ podman rm "$container"
 
 ```sh
 bsdtar --format=gnutar -cf arch-arm64-rootfs.tar --exclude './boot' --exclude './usr/lib/firmware' "@ArchLinuxARM-aarch64-latest.tar.gz"
-xz -dc stage3-arm64-openrc-20261206T234605Z.tar.xz > gentoo-arm64-rootfs.tar
+xz -dc stage3-arm64-openrc-20261227T234611Z.tar.xz > gentoo-arm64-rootfs.tar
 ```
 
 ## RHEL 계열 ARM64 컨테이너 내보내기

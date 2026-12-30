@@ -50,6 +50,8 @@ def main():
     if args.require_approval:
         run_id = os.environ["GITHUB_RUN_ID"]
         approvals = github(f"/actions/runs/{run_id}/approvals")
+        if not isinstance(approvals, list):
+            raise SystemExit(f"Unexpected approvals response for run {run_id}.")
         if not any(
             review.get("state") == "approved"
             and review.get("user", {}).get("type") == "User"

@@ -160,11 +160,18 @@ def sha256_bytes(content):
 def read_upstream(base, package_id, version, digest, cache):
     basename = f"{package_id}.{version}.nupkg"
     target = cache / package_id / version / basename
-    if not target.is_file():
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with request(f"{base}/{package_id}/{version}/{basename}") as response, target.open("xb") as stream:
+    mismatch = f"Official NuGet archive SHA-256 differs for {package_id}"
+    if target.is_file():
+        require(sha256(target.open("rb")) == digest, mismatch)
+        return target
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".download-", dir=target.parent) as directory:
+        download = Path(directory) / basename
+        with request(f"{base}/{package_id}/{version}/{basename}") as response, download.open("xb") as stream:
             shutil.copyfileobj(response, stream)
-    require(sha256(target.open("rb")) == digest, f"Official NuGet archive SHA-256 differs for {package_id}")
+        require(sha256(download.open("rb")) == digest, mismatch)
+        download.replace(target)
     return target
 
 

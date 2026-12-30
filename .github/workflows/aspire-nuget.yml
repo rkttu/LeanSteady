@@ -60,6 +60,8 @@ jobs:
       - name: Build and inspect the NuGet package
         id: package
         shell: bash
+        env:
+          LEANSTEADY_RELEASE_METADATA_TOKEN: ${{ github.token }}
         run: |
           output="$RUNNER_TEMP/aspire-package"
           python3 .github/scripts/stage_aspire_release.py --output "$output"

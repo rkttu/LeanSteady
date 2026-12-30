@@ -12,7 +12,7 @@
 
 ## 패키지 해시와 플랫폼별 검증 결과
 
-패키징 작업은 실행 시도마다 `LeanSteady.Aspire.0.1.0-alpha.3.nupkg`를 한 번 빌드합니다. 사전 검사는 메타데이터, README, 라이선스와 고지, 의존성, 파일 목록, 다섯 RID의 구성 파일을 확인합니다. 공개 NuGet.org 버전 인덱스에서 목록에 표시하지 않는 버전까지 확인하고 GitHub 릴리스의 게스트 자산을 검증합니다. [NuGet 패키지 콘텐츠 API](https://learn.microsoft.com/en-us/nuget/api/package-base-address-resource), [게스트 자산 검증 기준](../src/LeanSteady.Aspire.Runner/prepared-assets.json).
+패키징 작업은 실행 시도마다 .NET SDK 10.0.405로 `LeanSteady.Aspire.0.1.0-alpha.3.nupkg`를 한 번 빌드합니다. 사전 검사는 메타데이터, README, 라이선스와 고지, 의존성, 파일 목록, 다섯 RID의 구성 파일을 확인합니다. 첫 게시용 검사는 NuGet.org에서 아직 사용하지 않는 패키지 ID를 요구합니다. 공개 버전 인덱스를 조회하면 목록에 표시하지 않는 버전도 확인할 수 있습니다. GitHub 릴리스에 있는 게스트 ZIP과 대응 소스 아카이브의 메타데이터도 검사합니다. [NuGet 패키지 콘텐츠 API](https://learn.microsoft.com/en-us/nuget/api/package-base-address-resource), [게스트 자산 검증 기준](../src/LeanSteady.Aspire.Runner/prepared-assets.json).
 
 세 소비자 작업은 같은 패키지를 내려받습니다. 작업마다 새 NuGet 패키지 디렉터리에 복원하고 체크아웃 밖에 독립 AppHost를 빌드합니다. SHA-256을 비교하고 AppHost의 `PATH`에서 Node.js와 npm을 찾을 수 없는지 확인합니다. 빈 캐시와 공개 ZIP으로 두 게스트를 실행한 뒤 정상 인증과 잘못된 자격 증명 거부, Redis와 PostgreSQL 데이터 왕복, 정상 종료, 캐시 재사용을 검사합니다. 실행 검증은 `win-x64`, `linux-x64`, `osx-arm64`에서 수행합니다. 패키지 검사는 `linux-arm64`와 `osx-x64`도 포함합니다. [소비자 검증 예제](../samples/LeanSteadyAspire/).
 

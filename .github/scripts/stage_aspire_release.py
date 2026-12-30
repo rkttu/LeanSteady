@@ -66,11 +66,15 @@ SECRET_MARKERS = re.compile(
 )
 
 
-def request(url):
-    return urlopen(Request(url, headers={
+def request(url, *, metadata_token=None):
+    query = Request(url, headers={
         "User-Agent": "LeanSteady-Aspire-NuGet-preflight",
         "Cache-Control": "no-cache",
-    }), timeout=90)
+    })
+    if metadata_token:
+        require(url == RELEASE_API, "The GitHub token is only for release metadata")
+        query.add_unredirected_header("Authorization", f"Bearer {metadata_token}")
+    return urlopen(query, timeout=90)
 
 
 def read_json(url):
@@ -112,8 +116,12 @@ def check_nuget_availability(base):
     raise ValueError(f"NuGet.org already contains the {PACKAGE_ID} ID; verify ownership before first publication")
 
 
-def verify_public_assets():
-    release = read_json(RELEASE_API)
+def verify_public_assets(metadata_token=None):
+    try:
+        with request(RELEASE_API, metadata_token=metadata_token) as response:
+            release = json.load(response)
+    except HTTPError as error:
+        raise RuntimeError(f"GitHub release metadata request failed with HTTP {error.code}") from None
     require(release["tag_name"] == TAG and release["draft"] is False and release["prerelease"] is True,
             "Expected the public alpha.3 guest-asset prerelease")
     assets = {asset["name"]: asset for asset in release["assets"]}
@@ -226,13 +234,13 @@ def inspect_package(package, commit, base, cache):
     return report
 
 
-def stage(output, commit, base, cache):
+def stage(output, commit, base, cache, metadata_token):
     output.mkdir(parents=True, exist_ok=True)
     require(not any(output.iterdir()), "Use an empty staging output directory")
     sdk = subprocess.check_output(["dotnet", "--version"], cwd=ROOT, text=True).strip()
     require(sdk == SDK_VERSION, f"Select .NET SDK {SDK_VERSION} for the verified .NET AppHost inputs")
     availability = check_nuget_availability(base)
-    assets = verify_public_assets()
+    assets = verify_public_assets(metadata_token)
 
     config = cache.parent / "NuGet.Config"
     config.write_text(f'<configuration><packageSources><clear /><add key="nuget.org" value="{NUGET_INDEX}" />'
@@ -268,6 +276,7 @@ def main():
     if args.output and args.sha256:
         parser.error("--sha256 is only for --check-package")
 
+    metadata_token = os.environ.pop("LEANSTEADY_RELEASE_METADATA_TOKEN", None)
     try:
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         require(re.fullmatch(r"[a-f0-9]{40}", commit), "Could not identify the source commit")
@@ -277,7 +286,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix="leansteady-aspire-stage-") as directory:
             cache = Path(directory) / "packages"
             if args.output:
-                stage(args.output.resolve(), commit, base, cache)
+                stage(args.output.resolve(), commit, base, cache, metadata_token)
             else:
                 report = inspect_package(args.check_package, commit, base, cache)
                 require(report["package"]["sha256"] == args.sha256.lower(), "Candidate changed during pre-publish verification")

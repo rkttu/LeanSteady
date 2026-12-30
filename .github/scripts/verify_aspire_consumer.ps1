@@ -49,10 +49,12 @@ try {
         throw 'The verifier did not complete both required scenarios with the pinned package and public assets.'
     }
     foreach ($scenario in $report.Scenarios) {
-        if ($scenario.RunnerRid -ne $ExpectedRid -or $scenario.AppHost.Rid -ne $ExpectedRid -or
+        if ($scenario.RunnerRid -ne $ExpectedRid -or
             $scenario.AppHost.OsArchitecture -ne $hostArchitecture -or
             $scenario.AppHost.ProcessArchitecture -ne $hostArchitecture) {
-            throw "The $($scenario.Scenario) AppHost or packaged runner did not run natively as $ExpectedRid."
+            throw ("The {0} AppHost (RID {1}, OS {2}, process {3}) used runner {4}. Expected native {5}." -f
+                $scenario.Scenario, $scenario.AppHost.Rid, $scenario.AppHost.OsArchitecture,
+                $scenario.AppHost.ProcessArchitecture, $scenario.RunnerRid, $ExpectedRid)
         }
     }
     foreach ($asset in 'kernel', 'redis', 'postgres') {

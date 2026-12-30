@@ -57,6 +57,7 @@ internal sealed record RootfsArchive(string? ExpandedPath, int FilesystemMiB, in
         CancellationToken cancellationToken, int? explicitMemoryMiB)
     {
         using var reader = new TarReader(input, leaveOpen: true);
+        int minimumWritableMiB = explicitMemoryMiB.HasValue ? MinExplicitWritableMiB : MinWritableMiB;
         long bytes = 0;
         TarEntry? entry;
         while ((entry = await reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false)) is not null)
@@ -70,7 +71,7 @@ internal sealed record RootfsArchive(string? ExpandedPath, int FilesystemMiB, in
             if (entry.Length > MaxMemoryMiB * (long)MiB)
                 throw new InvalidDataException(ImageTooLarge);
             bytes += ((entry.Length + Page - 1) / Page + 1) * Page;
-            if (bytes > (MaxMemoryMiB - RuntimeReserveMiB - MinWritableMiB) * (long)MiB)
+            if (bytes > (MaxMemoryMiB - RuntimeReserveMiB - minimumWritableMiB) * (long)MiB)
                 throw new InvalidDataException(ImageTooLarge);
         }
         if (bytes == 0) throw new InvalidDataException($"Rootfs archive '{path}' is empty.");
@@ -80,13 +81,13 @@ internal sealed record RootfsArchive(string? ExpandedPath, int FilesystemMiB, in
         int availableMiB = (explicitMemoryMiB ?? MaxMemoryMiB) - filesystemMiB - RuntimeReserveMiB;
         if (explicitMemoryMiB is int fixedMiB)
         {
-            if (availableMiB < MinExplicitWritableMiB)
+            if (availableMiB < minimumWritableMiB)
                 throw new InvalidDataException($"The rootfs archive requires {filesystemMiB} MiB. " +
                     $"The {fixedMiB} MiB guest budget must leave {RuntimeReserveMiB} MiB for the runtime and " +
-                    $"at least {MinExplicitWritableMiB} MiB for the writable overlay.");
+                    $"at least {minimumWritableMiB} MiB for the writable overlay.");
             return new RootfsArchive(expanded, filesystemMiB, Math.Min(PreferredWritableMiB, availableMiB), fixedMiB);
         }
-        if (availableMiB < MinWritableMiB)
+        if (availableMiB < minimumWritableMiB)
             throw new InvalidDataException(ImageTooLarge);
         int writableMiB = Math.Min(PreferredWritableMiB, availableMiB);
         int requestedMiB = filesystemMiB + writableMiB + RuntimeReserveMiB;

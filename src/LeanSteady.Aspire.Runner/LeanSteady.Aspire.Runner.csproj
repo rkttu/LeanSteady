@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RuntimeIdentifiers>win-x64;linux-x64;linux-arm64;osx-arm64;osx-x64</RuntimeIdentifiers>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../LeanSteady.Sdk/LeanSteady.Sdk.csproj" />
+    <Compile Include="../../samples/RedisAspire/RedisGuest/RedisServer.cs"
+             Link="Redis/%(Filename)%(Extension)" />
+    <Compile Include="../../samples/PostgresAspire/PostgresGuest/PostgresCluster.cs;../../samples/PostgresAspire/PostgresGuest/PostgresServer.cs"
+             Link="Postgres/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="prepared-assets.json" LogicalName="LeanSteady.Aspire.PreparedAssets.json" />
+  </ItemGroup>
+</Project>

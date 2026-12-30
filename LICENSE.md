@@ -9,6 +9,7 @@
 | Bundled MCP C# SDK | [Upstream license](LICENSES/MCP-CSharp-SDK.txt) and [third-party notices](LICENSES/MCP-CSharp-SDK-Notices.txt) |
 | Bundled Microsoft.Extensions libraries | [MIT](LICENSES/Microsoft.Extensions-MIT.txt) |
 | Bundled Wasmtime | [Apache-2.0 with LLVM exceptions](LICENSES/Wasmtime.txt) |
+| Bundled .NET AppHost executables | [MIT](LICENSES/DotNet-AppHost-MIT.txt) and [.NET third-party notices](LICENSES/DotNet-AppHost-Notices.txt) |
 | PNG artwork embedded in `samples/DistroLauncherIcons.cs` | [Simple Icons artwork](https://github.com/simple-icons/simple-icons/tree/0f54c2ddbf50ec971b8ae81da3188617a0aead10/icons), distributed by Simple Icons under [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/0f54c2ddbf50ec971b8ae81da3188617a0aead10/LICENSE.md). The distribution names and logos identify the available images. |
 | VtNetCore dependency used by the distro launcher | [Upstream MIT license](https://github.com/darrenstarr/VtNetCore/blob/master/LICENSE) |
 

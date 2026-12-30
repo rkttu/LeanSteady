@@ -128,6 +128,8 @@ From the SDK, pass the same path to `BootRootfsAsync(imagePath: "./alpine-miniro
 
 Archive boots reserve up to 768 MiB for the writable root overlay. Larger archives receive a smaller overlay within the guest's 2 GiB memory limit. Run `df -h /` inside the guest to see the available space for package operations. [Archive boot sizing](../src/LeanSteady.Sdk/RootfsArchive.cs)
 
+`BootRootfsArchiveAsync(archivePath, memoryMiB)` sets an explicit RAM budget for an archive boot. It accepts 256 to 2048 MiB in 64 MiB steps and rejects archives that leave less than 192 MiB for the runtime and 16 MiB for the writable overlay. The overlay has a limit of up to 768 MiB within that budget. `BootRootfsAsync` continues to size archive boots automatically and also accepts disk images. [SDK boot API](../src/LeanSteady.Sdk/LeanSteadyKernel.cs), [Archive boot sizing](../src/LeanSteady.Sdk/RootfsArchive.cs)
+
 For archive boots, unkernel starts the login shell and SDK command service. Enter `exit` in the Host console to shut down the guest. The `--network`, `--forward` and `--mount` options also work with archive boots.
 
 The upstream `alpine.erofs` image starts its regular login user. Run `/usr/local/sbin/poweroff` to shut down that image. Guest permissions apply to host mounts. A write that requires guest root privileges can use `sudo -n` with the upstream image. [unkernel Alpine boot configuration](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/guest/distro/alpine/rootfs/etc/inittab)

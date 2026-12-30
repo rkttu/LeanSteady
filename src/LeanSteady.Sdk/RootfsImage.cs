@@ -13,7 +13,7 @@ internal sealed record RootfsImage(string ImagePath, RootfsArchive? Archive = nu
     private const string DebianImageSha256 = "3287d779063081d036e1e616ef0b41c601736ad46ad778ad048644a26eaa7450";
 
     public static async Task<RootfsImage> ResolveAsync(string artifactDirectory, string? imagePath, Action<string> report,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, int? archiveMemoryMiB = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (imagePath is not null)
@@ -22,10 +22,16 @@ internal sealed record RootfsImage(string ImagePath, RootfsArchive? Archive = nu
             bool gzip = fullPath.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) ||
                 fullPath.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase) ||
                 fullPath.EndsWith(".wsl", StringComparison.OrdinalIgnoreCase);
-            if (!gzip && !fullPath.EndsWith(".tar", StringComparison.OrdinalIgnoreCase)) return new RootfsImage(fullPath);
+            if (!gzip && !fullPath.EndsWith(".tar", StringComparison.OrdinalIgnoreCase))
+            {
+                if (archiveMemoryMiB is not null) throw new ArgumentException("A rootfs archive is required.", nameof(imagePath));
+                return new RootfsImage(fullPath);
+            }
 
             report($"Inspecting rootfs archive '{fullPath}'.");
-            var archive = await RootfsArchive.PrepareAsync(fullPath, gzip, cancellationToken).ConfigureAwait(false);
+            var archive = await RootfsArchive.PrepareAsync(fullPath, gzip, cancellationToken, archiveMemoryMiB).ConfigureAwait(false);
+            if (archiveMemoryMiB is not null)
+                report($"Rootfs archive budget: {archive.MemoryMiB} MiB RAM, {archive.FilesystemMiB} MiB archive, {archive.WritableMiB} MiB writable overlay.");
             return new RootfsImage(fullPath, archive);
         }
 

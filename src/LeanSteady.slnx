@@ -1,4 +1,6 @@
 <Solution>
+  <Project Path="LeanSteady.Aspire/LeanSteady.Aspire.csproj" />
+  <Project Path="LeanSteady.Aspire.Runner/LeanSteady.Aspire.Runner.csproj" />
   <Project Path="LeanSteady.Cli/LeanSteady.Cli.csproj" />
   <Project Path="LeanSteady.Sdk/LeanSteady.Sdk.csproj" />
 </Solution>

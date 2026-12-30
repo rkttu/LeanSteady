@@ -128,6 +128,8 @@ SDK에서는 `BootRootfsAsync(imagePath: "./alpine-minirootfs-3.24.4-aarch64.tar
 
 아카이브로 부팅할 때 게스트는 루트 파일 시스템의 쓰기 영역에 최대 768 MiB를 배정합니다. 큰 아카이브를 불러오면 게스트 메모리 상한인 2 GiB 안에서 쓰기 영역을 줄입니다. 게스트에서 `df -h /`를 실행하면 패키지 작업에 사용할 수 있는 공간을 확인할 수 있습니다. [아카이브 부팅 공간 계산](../src/LeanSteady.Sdk/RootfsArchive.cs)
 
+`BootRootfsArchiveAsync(archivePath, memoryMiB)`로 아카이브 부팅에 사용할 게스트 RAM을 지정할 수 있습니다. 256~2,048 MiB를 64 MiB 단위로 받습니다. 루트 파일 시스템을 펼친 뒤 런타임에 192 MiB와 쓰기 영역에 16 MiB 이상을 확보하지 못하면 부팅을 거부합니다. 쓰기 영역에는 이 예산 안에서 최대 768 MiB를 배정합니다. 기존 `BootRootfsAsync`는 아카이브에 맞춰 메모리를 자동 계산하고 디스크 이미지도 받습니다. [SDK 부팅 API](../src/LeanSteady.Sdk/LeanSteadyKernel.cs), [아카이브 부팅 공간 계산](../src/LeanSteady.Sdk/RootfsArchive.cs)
+
 tar에서 부팅할 때는 unkernel이 로그인 셸과 SDK 명령 서비스를 시작합니다. Host 콘솔에서 `exit`를 입력하면 게스트를 종료합니다. 기존 `--network`, `--forward`, `--mount` 옵션을 함께 사용할 수 있습니다.
 
 업스트림 `alpine.erofs`의 로그인 셸은 일반 사용자로 시작합니다. 이 이미지의 게스트는 `/usr/local/sbin/poweroff`로 종료합니다. 호스트 디렉터리를 마운트한 뒤에도 게스트 파일 권한이 적용됩니다. 게스트의 root 권한으로 쓰는 명령은 업스트림 이미지에서 `sudo -n`으로 실행할 수 있습니다. [unkernel Alpine 부팅 구성](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/guest/distro/alpine/rootfs/etc/inittab)

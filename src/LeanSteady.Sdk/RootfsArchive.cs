@@ -9,19 +9,27 @@ internal sealed record RootfsArchive(string? ExpandedPath, int FilesystemMiB, in
     private const int MaxMemoryMiB = 2048;
     private const int RuntimeReserveMiB = 192;
     private const int MinWritableMiB = 64;
+    private const int MinExplicitWritableMiB = 16;
     private const int PreferredWritableMiB = 768;
     private const int MemoryAlignmentMiB = 64;
     private const string TarTool = "busybox.unkernel-import";
     private const string ImageTooLarge = "The expanded rootfs archive exceeds the guest memory limit. Use an EROFS or ext4 image for this rootfs.";
 
-    public static async Task<RootfsArchive> PrepareAsync(string path, bool gzip, CancellationToken cancellationToken)
+    public static void ValidateMemorySize(int memoryMiB)
+    {
+        if (memoryMiB is < 256 or > MaxMemoryMiB || memoryMiB % MemoryAlignmentMiB != 0)
+            throw new ArgumentOutOfRangeException(nameof(memoryMiB), "Use 256 to 2048 MiB in multiples of 64.");
+    }
+
+    public static async Task<RootfsArchive> PrepareAsync(string path, bool gzip, CancellationToken cancellationToken,
+        int? explicitMemoryMiB = null)
     {
         string? expanded = gzip ? Path.GetTempFileName() : null;
         try
         {
             if (expanded is not null) await DecompressAsync(path, expanded, cancellationToken).ConfigureAwait(false);
             using var input = File.OpenRead(expanded ?? path);
-            return await InspectAsync(input, path, expanded, cancellationToken).ConfigureAwait(false);
+            return await InspectAsync(input, path, expanded, cancellationToken, explicitMemoryMiB).ConfigureAwait(false);
         }
         catch
         {
@@ -46,7 +54,7 @@ internal sealed record RootfsArchive(string? ExpandedPath, int FilesystemMiB, in
     }
 
     private static async Task<RootfsArchive> InspectAsync(Stream input, string path, string? expanded,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, int? explicitMemoryMiB)
     {
         using var reader = new TarReader(input, leaveOpen: true);
         long bytes = 0;
@@ -69,7 +77,15 @@ internal sealed record RootfsArchive(string? ExpandedPath, int FilesystemMiB, in
 
         // The extracted root and overlay both live in RAM. Budget their limits separately.
         int filesystemMiB = (int)((bytes + MiB - 1) / MiB) + 16;
-        int availableMiB = MaxMemoryMiB - filesystemMiB - RuntimeReserveMiB;
+        int availableMiB = (explicitMemoryMiB ?? MaxMemoryMiB) - filesystemMiB - RuntimeReserveMiB;
+        if (explicitMemoryMiB is int fixedMiB)
+        {
+            if (availableMiB < MinExplicitWritableMiB)
+                throw new InvalidDataException($"The rootfs archive requires {filesystemMiB} MiB. " +
+                    $"The {fixedMiB} MiB guest budget must leave {RuntimeReserveMiB} MiB for the runtime and " +
+                    $"at least {MinExplicitWritableMiB} MiB for the writable overlay.");
+            return new RootfsArchive(expanded, filesystemMiB, Math.Min(PreferredWritableMiB, availableMiB), fixedMiB);
+        }
         if (availableMiB < MinWritableMiB)
             throw new InvalidDataException(ImageTooLarge);
         int writableMiB = Math.Min(PreferredWritableMiB, availableMiB);

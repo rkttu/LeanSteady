@@ -1,0 +1,48 @@
+[
+  {
+    "id": "kernel",
+    "sha256": "4d05a92c334062ccc6542d6d29691a081c99be04eef9841a0103f43abcddb089",
+    "length": 15361157,
+    "files": [
+      {
+        "path": "boot/initrd",
+        "sha256": "c732461fb5089c3f432468c626c7754df8d2af0190acceb984f3568de2358a95",
+        "length": 1612900
+      },
+      {
+        "path": "unkernel-asyncify.wasm",
+        "sha256": "6477486e15a478985d7602faafd7154f84c8145a8dd61731aeb33da3ce302999",
+        "length": 32450772
+      }
+    ]
+  },
+  {
+    "id": "redis",
+    "sha256": "5ab0a9c3282dd2fe8cb934ee3b02359b22caf8a1e3416d569862b79b5b135725",
+    "length": 5005215,
+    "files": [
+      {
+        "path": "redis-rootfs.tar",
+        "sha256": "486feecdc476be7748a9ef5da0f7d232e4f707d019ab194309ae00819ef77272",
+        "length": 10403840
+      }
+    ]
+  },
+  {
+    "id": "postgres",
+    "sha256": "8e5360e96652953dac9ba7b9b5ee0a4dd70bc8eecb0492063eead5290164dba9",
+    "length": 19352600,
+    "files": [
+      {
+        "path": "postgres-rootfs.tar",
+        "sha256": "d08c419380fc49316f86fab232b24943879c9b71d45d39de3d791b0ce40e3e73",
+        "length": 38379520
+      },
+      {
+        "path": "postgres-template.tar",
+        "sha256": "2625023c7b5b69a4d4b9bc1d78482123a7a18ae8e048f66eff6023532da771f6",
+        "length": 41103360
+      }
+    ]
+  }
+]

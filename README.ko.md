@@ -63,6 +63,10 @@ return await linux.RunAsync("/bin/uname", ["-m"],
 
 `BootRootfsAsync`로 가져온 배포판을 부팅하거나 `LeanSteadyBundle.BuildAsync`로 .NET 애플리케이션에서 부팅 파일을 준비할 수 있습니다. [SDK 사용 가이드](docs/usage.ko.md#net-애플리케이션에서-linux-세션-사용), [실행 가능한 예제](samples/)
 
+Redis와 Aspire 예제는 Windows에서 ARM64 Linux 게스트를 부팅하고 Redis 서버의 실행과 종료를 관리합니다. [Redis와 Aspire 예제](samples/RedisAspire/)
+
+`LeanSteady.Aspire`는 미리 준비한 자산으로 Aspire AppHost에서 임시 Redis 및 PostgreSQL 게스트를 실행합니다. 이 실행 경로는 Node.js와 npm을 사용하지 않습니다. [패키지 설치와 실행 예제](docs/aspire.ko.md)
+
 고정 커널에서 kwemu JIT를 사용하려면 CLI에 `--jit`를 전달하거나 SDK에서 `KwemuExecutionMode.Jit`를 선택합니다. 기본 모드에서는 게스트 명령을 해석기로 실행합니다. JIT의 효과는 작업과 컴파일된 게스트 코드의 재사용 빈도에 따라 달라집니다. [JIT 사용법과 한도](docs/usage.ko.md#선택-기능인-kwemu-jit-가속), [ASLR과 프로세스 간 재사용](https://github.com/rkttu/LeanSteady/issues/3)
 
 ## 문서

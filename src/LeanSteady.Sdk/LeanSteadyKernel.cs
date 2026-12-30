@@ -75,13 +75,33 @@ public sealed class LeanSteadyKernel : IAsyncDisposable
     /// <param name="startupTimeout">Time allowed for guest boot and readiness after resolving the image or inspecting the archive. Defaults to 60 seconds.</param>
     /// <param name="cancellationToken">Cancels the download or startup. After startup the returned session owns its lifetime.</param>
     /// <remarks>The image is read-only. Guest root filesystem changes stay in memory for the session.</remarks>
-    public async Task<LeanSteadySession> BootRootfsAsync(string? imagePath = null, bool enableNetwork = false,
+    public Task<LeanSteadySession> BootRootfsAsync(string? imagePath = null, bool enableNetwork = false,
         Stream? console = null, TimeSpan? startupTimeout = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        BootRootfsCoreAsync(imagePath, null, enableNetwork, console, startupTimeout, cancellationToken);
+
+    /// <summary>Boots an ARM64 rootfs archive with a fixed amount of guest RAM.</summary>
+    /// <param name="archivePath">Path to a supported rootfs archive.</param>
+    /// <param name="memoryMiB">Guest RAM from 256 to 2048 MiB in multiples of 64.</param>
+    /// <param name="enableNetwork">Connects the guest's outbound network to host sockets.</param>
+    /// <param name="console">Receives Linux console output.</param>
+    /// <param name="startupTimeout">Time allowed for guest boot after inspecting the archive.</param>
+    /// <param name="cancellationToken">Cancels archive inspection or guest startup.</param>
+    /// <remarks>The archive and writable root filesystem share the specified guest RAM with Linux and its processes.</remarks>
+    public Task<LeanSteadySession> BootRootfsArchiveAsync(string archivePath, int memoryMiB, bool enableNetwork = false,
+        Stream? console = null, TimeSpan? startupTimeout = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
+        RootfsArchive.ValidateMemorySize(memoryMiB);
+        return BootRootfsCoreAsync(archivePath, memoryMiB, enableNetwork, console, startupTimeout, cancellationToken);
+    }
+
+    private async Task<LeanSteadySession> BootRootfsCoreAsync(string? imagePath, int? memoryMiB, bool enableNetwork,
+        Stream? console, TimeSpan? startupTimeout, CancellationToken cancellationToken)
     {
         lock (_gate) CheckAvailable();
         var rootfs = await RootfsImage.ResolveAsync(Path.GetDirectoryName(_bootDirectory)!, imagePath, _report,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, memoryMiB).ConfigureAwait(false);
         try
         {
             return await BootCoreAsync(enableNetwork, console, startupTimeout ?? TimeSpan.FromSeconds(60), rootfs,

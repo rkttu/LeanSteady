@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
@@ -29,9 +30,26 @@ public static class LeanSteadyBundle
     /// <param name="archivePath">Optional path for a release ZIP and an accompanying .sha256 file.</param>
     /// <param name="report">Receives build progress messages.</param>
     /// <param name="cancellationToken">Cancels the build.</param>
-    /// <remarks>Requires Node.js on PATH and access to the upstream release and Binaryen package.</remarks>
-    public static async Task BuildAsync(string artifactDirectory, string? archivePath = null,
+    /// <remarks>Requires Node.js 24 or later on PATH and access to the upstream release and Binaryen package.</remarks>
+    public static Task BuildAsync(string artifactDirectory, string? archivePath = null,
         Action<string>? report = null, CancellationToken cancellationToken = default)
+        => BuildCoreAsync(artifactDirectory, archivePath, Release, KernelHash, report, cancellationToken);
+
+    /// <summary>Prepares an artifact directory from a specific official single-CPU unkernel release asset.</summary>
+    /// <remarks>The caller supplies the release's SHA-256. Release ZIP creation uses the default build overload.</remarks>
+    public static Task BuildFromReleaseAsync(string artifactDirectory, string release, string kernelSha256,
+        Action<string>? report = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(release);
+        ArgumentException.ThrowIfNullOrWhiteSpace(kernelSha256);
+        if (kernelSha256.Length != 64 || !kernelSha256.All(Uri.IsHexDigit))
+            throw new ArgumentException("Provide a SHA-256 digest in hexadecimal.", nameof(kernelSha256));
+
+        return BuildCoreAsync(artifactDirectory, null, release, kernelSha256.ToLowerInvariant(), report, cancellationToken);
+    }
+
+    private static async Task BuildCoreAsync(string artifactDirectory, string? archivePath, string release,
+        string kernelSha256, Action<string>? report, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(artifactDirectory);
         artifactDirectory = Path.GetFullPath(artifactDirectory);
@@ -46,6 +64,10 @@ public static class LeanSteadyBundle
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        string nodeVersion = (await RunNodeAsync(["--version"], cancellationToken).ConfigureAwait(false)).Trim();
+        if (!nodeVersion.StartsWith('v') || !Version.TryParse(nodeVersion[1..].Split('-', 2)[0], out var version) || version.Major < 24)
+            throw new IOException($"Kernel preparation requires Node.js 24 or later on PATH. node --version returned '{nodeVersion}'.");
+
         Directory.CreateDirectory(artifactDirectory);
         using var buildLock = new FileStream(Path.Combine(artifactDirectory, ".prepare.lock"),
             FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -54,10 +76,10 @@ public static class LeanSteadyBundle
         {
             string source = Path.Combine(stage.FullName, UpstreamKernel);
             string toolchain = Path.Combine(stage.FullName, "binaryen.tgz");
-            report?.Invoke($"Downloading unkernel {Release} and Binaryen {BinaryenVersion}.");
+            string kernelUrl = $"https://github.com/pithings/unkernel/releases/download/{Uri.EscapeDataString(release)}/{UpstreamKernel}";
+            report?.Invoke($"Downloading unkernel {release} and Binaryen {BinaryenVersion}.");
             await Task.WhenAll(
-                DownloadAsync(ReleaseAsset(UpstreamKernel),
-                    source, KernelHash, cancellationToken),
+                DownloadAsync(kernelUrl, source, kernelSha256, cancellationToken),
                 DownloadAsync($"https://registry.npmjs.org/binaryen/-/binaryen-{BinaryenVersion}.tgz",
                     toolchain, BinaryenHash, cancellationToken, sha512: true)).ConfigureAwait(false);
 
@@ -100,7 +122,7 @@ public static class LeanSteadyBundle
             PublishFile(source, Path.Combine(artifactDirectory, UpstreamKernel));
             PublishFile(initrd, Path.Combine(bootDirectory, "initrd"));
             PublishFile(kernel, KernelBoot.KernelPath(artifactDirectory));
-            report?.Invoke($"Prepared unkernel {Release} in {artifactDirectory}.");
+            report?.Invoke($"Prepared unkernel {release} in {artifactDirectory}.");
         }
         finally
         {
@@ -217,7 +239,7 @@ public static class LeanSteadyBundle
         return Convert.ToHexStringLower(hash);
     }
 
-    private static async Task RunNodeAsync(string[] arguments, CancellationToken cancellationToken)
+    private static async Task<string> RunNodeAsync(string[] arguments, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo("node")
         {
@@ -227,7 +249,7 @@ public static class LeanSteadyBundle
         };
         foreach (string argument in arguments) start.ArgumentList.Add(argument);
         cancellationToken.ThrowIfCancellationRequested();
-        using var process = Process.Start(start) ?? throw new IOException("Could not start Node.js.");
+        using var process = StartNode(start);
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
         try
@@ -245,10 +267,24 @@ public static class LeanSteadyBundle
             await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
             throw;
         }
-        string output = await stdout.ConfigureAwait(false) + await stderr.ConfigureAwait(false);
+        string output = await stdout.ConfigureAwait(false);
+        string error = await stderr.ConfigureAwait(false);
         if (process.ExitCode != 0)
         {
-            throw new IOException($"Node.js failed in {Path.GetFileName(arguments[0])} (exit {process.ExitCode}).\n{output}");
+            throw new IOException($"Node.js failed in {Path.GetFileName(arguments[0])} (exit {process.ExitCode}).\n{output}{error}");
+        }
+        return output;
+    }
+
+    private static Process StartNode(ProcessStartInfo start)
+    {
+        try
+        {
+            return Process.Start(start) ?? throw new IOException("Could not start Node.js.");
+        }
+        catch (Win32Exception exception)
+        {
+            throw new IOException("Kernel preparation requires an executable Node.js 24 or later on PATH.", exception);
         }
     }
 }

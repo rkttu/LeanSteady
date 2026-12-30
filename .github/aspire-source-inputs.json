@@ -1,0 +1,50 @@
+{
+  "kernelRelease": "v0.3.0-261211-8c60aa6",
+  "kernelRevision": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+  "officialKernelSha256": "00c447f7a6ff672b773d002b7e917982f436cf188a5a858f680d78798e084b69",
+  "kernelSourceFiles": {
+    "unkernel-8c60aa6.tar.gz": {
+      "url": "https://codeload.github.com/pithings/unkernel/tar.gz/8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+      "sha256": "007b34370ac4c6376f071da8b91fd16b6307edaed3bf1ee2a5078e5fb0653d24"
+    },
+    "linux-7.3.8.tar.xz": {
+      "url": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz",
+      "sha256": "92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec"
+    }
+  },
+  "sharedKernelSources": [
+    "llvm-ca7933e47d3a.tar.gz",
+    "binaryen-132.tar.gz",
+    "binaryen-133.tar.gz",
+    "zig-0.16.0.tar.xz",
+    "vulkan-headers-1.4.309.tar.gz",
+    "libva-2.22.0.tar.gz"
+  ],
+  "kernelAlpineRelease": "3.24",
+  "kernelAlpineRecipes": {
+    "abuild": "c34e25a150fccc32194346cb335ed746d6878031",
+    "busybox": "b52cea3aa8201f39769a614bd1a3d422eafc8a1c",
+    "fortify-headers": "363be18be4b1f33af5a058990ba9b297e8fb547b",
+    "gcc": "fd4fecacbfd0cd40be42efa3c9d72bc03a88428c",
+    "linux-headers": "4568bf119fd5a67f5d895a2a68a1dcf8b7bfa606",
+    "musl": "8f79d39391b46d6dbf1800fb68b8212a21d5ee2e",
+    "skalibs": "f148233038fa9b35932a7996df29f110b32c2160",
+    "utmps": "900a4ecef77ae677eab8243b99f2c40cbf8ea35b"
+  },
+  "kernelBusyBoxBuildLog": {
+    "url": "https://build.alpinelinux.org/buildlogs/build-3-24-aarch64/main/busybox/busybox-1.37.0-r32.log",
+    "sha256": "1f1e5b00f99cb4c8426fc05a40112683b77b41b72dae1e3fb7e26e9836dd819d"
+  },
+  "guestAlpineRelease": "3.25",
+  "guestBusyBoxRecipes": {
+    "abuild": "0cfc83a0240fad59062da0a9be6cd173caf1e047",
+    "fortify-headers": "6f16884e9f49f56df3f41c1ab07f221e4a0ae051",
+    "linux-headers": "bd38f747697c5b79f1ebc3cd81c91ef44f5f005d",
+    "skalibs": "b37afefa12a610b37018c8e62e5f52bd57951932",
+    "utmps": "70e2e5769c11eff1784e7dc16be166c23f0c13e2"
+  },
+  "guestBusyBoxBuildLog": {
+    "url": "https://build.alpinelinux.org/buildlogs/build-3-25-aarch64/main/busybox/busybox-1.38.0-r9.log",
+    "sha256": "771f65a05fa8ab5d5166c4da6d2b9ceb1c5eaf6f699a6ca760107a65563d883c"
+  }
+}

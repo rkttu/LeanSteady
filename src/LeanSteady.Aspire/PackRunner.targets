@@ -1,0 +1,43 @@
+<Project>
+  <PropertyGroup>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackLeanSteadyRunner</TargetsForTfmSpecificContentInPackage>
+    <LeanSteadyRunnerProject>$(MSBuildThisFileDirectory)../LeanSteady.Aspire.Runner/LeanSteady.Aspire.Runner.csproj</LeanSteadyRunnerProject>
+    <LeanSteadyRunnerPublish>$([System.IO.Path]::GetFullPath('$(BaseIntermediateOutputPath)runner/$(Configuration)/', '$(MSBuildProjectDirectory)'))</LeanSteadyRunnerPublish>
+  </PropertyGroup>
+  <ItemGroup>
+    <LeanSteadyRunnerPlatform Include="win-x64" AppHostExtension=".exe" NativeLibrary="wasmtime.dll" />
+    <LeanSteadyRunnerPlatform Include="linux-x64;linux-arm64" NativeLibrary="libwasmtime.so" />
+    <LeanSteadyRunnerPlatform Include="osx-arm64;osx-x64" NativeLibrary="libwasmtime.dylib" />
+    <ProjectReference Include="$(LeanSteadyRunnerProject)" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="buildTransitive/LeanSteady.Aspire.targets" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="../../docs/aspire.md" Pack="true" PackagePath="README.md" />
+    <None Include="../../docs/aspire.ko.md" Pack="true" PackagePath="README.ko.md" />
+    <None Include="../../LICENSES/AGPL-3.0-only.txt;../../LICENSES/GPL-3.0-only.txt;../../LICENSES/LGPL-3.0-only.txt;../../LICENSES/MIT.txt;../../LICENSES/Wasmtime.txt"
+          Pack="true" PackagePath="licenses/" />
+    <None Include="../../LICENSES/DotNet-AppHost-MIT.txt;../../LICENSES/DotNet-AppHost-Notices.txt"
+          Pack="true" PackagePath="licenses/" />
+    <None Include="../LeanSteady.Sdk/Network/upstream/LICENSE-MIT" Pack="true" PackagePath="licenses/" />
+    <None Include="../LeanSteady.Aspire.Runner/prepared-assets.json" Pack="true" PackagePath="prepared-assets.json" />
+  </ItemGroup>
+  <Target Name="PackLeanSteadyRunner" Outputs="%(LeanSteadyRunnerPlatform.Identity)">
+    <PropertyGroup>
+      <_LeanSteadyRunnerRid>%(LeanSteadyRunnerPlatform.Identity)</_LeanSteadyRunnerRid>
+      <_LeanSteadyRunnerDirectory>$(LeanSteadyRunnerPublish)$(_LeanSteadyRunnerRid)/</_LeanSteadyRunnerDirectory>
+    </PropertyGroup>
+    <MSBuild Projects="$(LeanSteadyRunnerProject)" Targets="Publish"
+             Properties="RuntimeIdentifier=$(_LeanSteadyRunnerRid);SelfContained=false;UseAppHost=true;PublishDir=$(_LeanSteadyRunnerDirectory)"
+             RemoveProperties="TargetFramework;RuntimeIdentifiers;NoBuild;OutputPath;PublishSingleFile;PublishAot;PublishTrimmed" />
+    <ItemGroup>
+      <_LeanSteadyRunnerFile Include="$(_LeanSteadyRunnerDirectory)LeanSteady.Aspire.Runner%(LeanSteadyRunnerPlatform.AppHostExtension);
+                                     $(_LeanSteadyRunnerDirectory)LeanSteady.Aspire.Runner.dll;
+                                     $(_LeanSteadyRunnerDirectory)LeanSteady.Aspire.Runner.deps.json;
+                                     $(_LeanSteadyRunnerDirectory)LeanSteady.Aspire.Runner.runtimeconfig.json;
+                                     $(_LeanSteadyRunnerDirectory)LeanSteady.Sdk.dll;
+                                     $(_LeanSteadyRunnerDirectory)Wasmtime.Dotnet.dll;
+                                     $(_LeanSteadyRunnerDirectory)%(LeanSteadyRunnerPlatform.NativeLibrary)" />
+      <TfmSpecificPackageFile Include="@(_LeanSteadyRunnerFile)" PackagePath="tools/$(_LeanSteadyRunnerRid)/" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(_LeanSteadyRunnerFile.FullPath)')"
+           Text="The LeanSteady runner for $(_LeanSteadyRunnerRid) did not publish %(_LeanSteadyRunnerFile.Filename)%(_LeanSteadyRunnerFile.Extension)." />
+  </Target>
+</Project>

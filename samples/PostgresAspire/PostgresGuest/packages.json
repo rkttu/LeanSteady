@@ -1,0 +1,82 @@
+[
+  {
+    "file": "gdbm-1.26-r0.apk",
+    "sha256": "2c77dce55ddb6f62ad9c6e24683fa79e0658f93fce32cb7cc018fb5c8bd32b29"
+  },
+  {
+    "file": "icu-data-en-78.3-r0.apk",
+    "sha256": "9aa4972c4537275e6faa206d2aa80828eff1ab4e52fb500adbacac94261dfd43"
+  },
+  {
+    "file": "icu-libs-78.3-r0.apk",
+    "sha256": "7644a11ef5a3b7c475cdef3c691ee0ad2fb095a102d3ec73656693f0edae2ec6"
+  },
+  {
+    "file": "libgcc-15.2.0-r9.apk",
+    "sha256": "d6f0e4e381dc6b91d80d5d9b4754737d31b91397e708a02709eb4bec4fc0c30d"
+  },
+  {
+    "file": "libldap-2.6.15-r0.apk",
+    "sha256": "1fb0f8d2393328d4747f15a00b22b9a514f90794fdf56be7fe6c85cd832ae796"
+  },
+  {
+    "file": "libncursesw-6.6_p20261114-r0.apk",
+    "sha256": "33a6a5597ced274e2db7de049b19a186444e166b405037646bf69e2280caa170"
+  },
+  {
+    "file": "libpq-19.0-r1.apk",
+    "sha256": "67cf907b61f19f246b134985395fec00549b7c857f5642fd0d5204cbabb78001"
+  },
+  {
+    "file": "libsasl-2.1.28-r9.apk",
+    "sha256": "8c669568c0052c7c32548cff3df407e81ea7a34dcc8f12c2633208fe5fdb797d"
+  },
+  {
+    "file": "libstdc++-15.2.0-r9.apk",
+    "sha256": "c43039a3fcb19da9d81497b1a6143e77815ad84ec473ca3b63e11de5d8704775"
+  },
+  {
+    "file": "liburing-2.15-r0.apk",
+    "sha256": "d6f72b6145c3173b73512bb549356d51a98a45cef08d1ce2958d6ba048148b24"
+  },
+  {
+    "file": "libxml2-2.13.9-r5.apk",
+    "sha256": "3b6207c38bffbab655ebeaa3e93bb456e5df9dd437beffd50aa326f052d81e15"
+  },
+  {
+    "file": "lz4-libs-1.10.0-r1.apk",
+    "sha256": "a261f4c1a516a5a717c41b1ecbfc8c7a8c2d517879ffa70c5e78181b16927901"
+  },
+  {
+    "file": "ncurses-terminfo-base-6.6_p20261114-r0.apk",
+    "sha256": "cd4968a52a48151b77f4b836dfe66e0126f84d8291c7253e2de8df69095cf478"
+  },
+  {
+    "file": "postgresql-common-1.4-r1.apk",
+    "sha256": "b24181dfaccf461155e2a22088e831c3d6643042156dc7a660058c345fbe675d"
+  },
+  {
+    "file": "postgresql18-18.7-r1.apk",
+    "sha256": "2a5e3e44066cbfbc64232c98934518ccac74a57d01331accbca70a819251bea9"
+  },
+  {
+    "file": "postgresql18-client-18.7-r1.apk",
+    "sha256": "f05e79838e49c6554577dff3d238e0ed153f8ec6e88c29928e1b8abc466ca812"
+  },
+  {
+    "file": "readline-8.3.3-r1.apk",
+    "sha256": "cb6835c250e155df7dc6a183e676a01c7e8858c08119769c167dd64a397e79da"
+  },
+  {
+    "file": "tzdata-2026f-r0.apk",
+    "sha256": "4b936fb2ea16e2e4b2b33776e6d1f9b5da17796b84960f270692717feaed552e"
+  },
+  {
+    "file": "xz-libs-5.8.5-r0.apk",
+    "sha256": "0027edbb58efe14f964de95a2fdda496b34abd195c3ba3c32254f768688a0200"
+  },
+  {
+    "file": "zstd-libs-1.6.0-r1.apk",
+    "sha256": "550368c84713ae0b199e2acdeb2151310b97688f2c8cc89f71ffa8870dc03d30"
+  }
+]

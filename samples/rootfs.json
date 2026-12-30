@@ -25,9 +25,9 @@
   },
   "centosstream": {
     "displayName": "CentOS Stream",
-    "url": "https://quay.io/v2/centos/centos/blobs/sha256:62807df97557dd4456b31f3ffb65cb2025031a3ac83910bd209d749ce0b3b44c",
+    "url": "https://quay.io/v2/centos/centos/blobs/sha256:eed15ff9b711000f0f4e88ac8537042c9ed8548f0c813f97d766bfb33aa19c7d",
     "fileName": "centos-stream-9-arm64.tar.gz",
-    "sha256": "62807df97557dd4456b31f3ffb65cb2025031a3ac83910bd209d749ce0b3b44c"
+    "sha256": "eed15ff9b711000f0f4e88ac8537042c9ed8548f0c813f97d766bfb33aa19c7d"
   },
   "debian": {
     "displayName": "Debian",
@@ -43,9 +43,9 @@
   },
   "gentoo": {
     "displayName": "Gentoo",
-    "url": "https://distfiles-cdn.gentoo.org/releases/arm64/autobuilds/20261206T234605Z/stage3-arm64-openrc-20261206T234605Z.tar.xz",
-    "fileName": "stage3-arm64-openrc-20261206T234605Z.tar.xz",
-    "sha256": "c1bf40f63dede198d419c0995c3fb62c70857efaf165c250a0ed6fc16fe5fafa"
+    "url": "https://distfiles-cdn.gentoo.org/releases/arm64/autobuilds/20261227T234611Z/stage3-arm64-openrc-20261227T234611Z.tar.xz",
+    "fileName": "stage3-arm64-openrc-20261227T234611Z.tar.xz",
+    "sha256": "582996179eac622543c831dc5013098e92884391cae0ba57c144b35d83c29300"
   },
   "kali": {
     "displayName": "Kali Linux",

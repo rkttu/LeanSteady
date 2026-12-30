@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+      - '!v*-aspire-assets'
   workflow_dispatch:
 
 permissions:
@@ -95,12 +96,12 @@ jobs:
         run: dotnet run --project src/LeanSteady.Cli -c Release --no-restore -- --verify --skip-prepare --jit .artifacts/verified-bundle
 
   native-aot:
-    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && !endsWith(github.ref_name, '-aspire-assets')
     uses: ./.github/workflows/native-aot.yml
 
   attach-release-assets:
     needs: [verify, native-aot]
-    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    if: github.repository == 'rkttu/LeanSteady' && github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && !endsWith(github.ref_name, '-aspire-assets')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

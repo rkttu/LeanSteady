@@ -1,0 +1,205 @@
+name: LeanSteady Aspire NuGet
+
+on:
+  pull_request:
+    branches: [main]
+    paths: &aspire-paths
+      - '.github/workflows/aspire-nuget.yml'
+      - '.github/aspire-source-inputs.json'
+      - '.github/scripts/*aspire*'
+      - 'docs/aspire*.md'
+      - 'LICENSE.md'
+      - 'LICENSES/**'
+      - 'samples/LeanSteadyAspire/**'
+      - 'samples/PostgresAspire/**'
+      - 'samples/RedisAspire/**'
+      - 'scripts/aspire-assets/**'
+      - 'src/Directory.Build.props'
+      - 'src/LeanSteady.Aspire*/**'
+      - 'src/LeanSteady.Sdk/**'
+  push:
+    branches: [main]
+    paths: *aspire-paths
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Request NuGet.org publication after verification and environment approval
+        type: boolean
+        default: false
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aspire-nuget-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ inputs.publish || false }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || !inputs.publish }}
+
+env:
+  DOTNET_SDK_VERSION: '10.0.405'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: 'true'
+
+jobs:
+  pack:
+    name: Pack Release and verify all five RIDs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      artifact: ${{ steps.package.outputs.artifact }}
+      file: ${{ steps.package.outputs.file }}
+      sha256: ${{ steps.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d # v5.0.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/aspire-dotnet
+        with:
+          dotnet-version: ${{ env.DOTNET_SDK_VERSION }}
+      - name: Build and inspect the NuGet package
+        id: package
+        shell: bash
+        env:
+          LEANSTEADY_RELEASE_METADATA_TOKEN: ${{ github.token }}
+          PUBLISH_REQUESTED: ${{ github.repository == 'rkttu/LeanSteady' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish == true }}
+        run: |
+          output="$RUNNER_TEMP/aspire-package"
+          args=(--output "$output")
+          if [[ "$PUBLISH_REQUESTED" == 'true' ]]; then
+            args+=(--require-available)
+          fi
+          python3 .github/scripts/stage_aspire_release.py "${args[@]}"
+          read -r sha256 filename < "$output/SHA256SUMS"
+          [[ "$sha256" =~ ^[a-f0-9]{64}$ && "$filename" =~ ^LeanSteady\.Aspire\.[a-zA-Z0-9.-]+\.nupkg$ ]]
+          {
+            printf 'artifact=leansteady-aspire-nupkg-%s\n' "$GITHUB_RUN_ATTEMPT"
+            printf 'file=%s\n' "$filename"
+            printf 'sha256=%s\n' "$sha256"
+          } >> "$GITHUB_OUTPUT"
+          printf 'Package `%s` SHA256 `%s`\n' "$filename" "$sha256" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ${{ steps.package.outputs.artifact }}
+          path: |
+            ${{ runner.temp }}/aspire-package/${{ steps.package.outputs.file }}
+            ${{ runner.temp }}/aspire-package/SHA256SUMS
+            ${{ runner.temp }}/aspire-package/preflight.json
+          if-no-files-found: error
+          compression-level: 0
+
+  consume:
+    name: Consume verified nupkg (${{ matrix.rid }})
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            rid: win-x64
+          - os: ubuntu-24.04
+            rid: linux-x64
+          - os: macos-15
+            rid: osx-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d # v5.0.0
+        with:
+          dotnet-version: ${{ env.DOTNET_SDK_VERSION }}
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.pack.outputs.artifact }}
+          path: ${{ runner.temp }}/aspire-package
+      - name: Run the independent AppHost with cold and warm guest caches
+        shell: pwsh
+        env:
+          PACKAGE_SHA256: ${{ needs.pack.outputs.sha256 }}
+          EXPECTED_RID: ${{ matrix.rid }}
+        run: |
+          ./.github/scripts/verify_aspire_consumer.ps1 `
+            -PackageDirectory (Join-Path $env:RUNNER_TEMP 'aspire-package') `
+            -ExpectedSha256 $env:PACKAGE_SHA256 `
+            -ExpectedRid $env:EXPECTED_RID `
+            -DotNetSdkVersion $env:DOTNET_SDK_VERSION `
+            -EvidenceDirectory (Join-Path $env:RUNNER_TEMP 'aspire-evidence')
+          # A successful shutdown probe can leave lsof's no-listener exit code in LASTEXITCODE.
+          exit 0
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: success()
+        with:
+          name: leansteady-aspire-consumer-${{ matrix.rid }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/aspire-evidence/verification.json
+          if-no-files-found: error
+
+  publishing-policy:
+    name: Verify NuGet.org environment protections
+    needs: [pack, consume]
+    if: >-
+      github.repository == 'rkttu/LeanSteady' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && inputs.publish == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Require a protected environment before opening the deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/check_aspire_publish_environment.py
+
+  publish:
+    name: Publish the verified package to NuGet.org
+    needs: [pack, consume, publishing-policy]
+    if: >-
+      github.repository == 'rkttu/LeanSteady' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && inputs.publish == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: nuget.org
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Confirm environment protection and recorded manual approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/check_aspire_publish_environment.py --require-approval
+      - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d # v5.0.0
+        with:
+          dotnet-version: ${{ env.DOTNET_SDK_VERSION }}
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.pack.outputs.artifact }}
+          path: ${{ runner.temp }}/aspire-package
+      - name: Verify the exact package and recheck NuGet.org
+        env:
+          PACKAGE_FILE: ${{ needs.pack.outputs.file }}
+          PACKAGE_SHA256: ${{ needs.pack.outputs.sha256 }}
+        run: >-
+          python3 .github/scripts/stage_aspire_release.py
+          --check-package "$RUNNER_TEMP/aspire-package/$PACKAGE_FILE" --sha256 "$PACKAGE_SHA256"
+      - name: Exchange the GitHub identity for a temporary NuGet.org key
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push the verified NuGet package
+        env:
+          PACKAGE_FILE: ${{ needs.pack.outputs.file }}
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: >-
+          dotnet nuget push "$RUNNER_TEMP/aspire-package/$PACKAGE_FILE"
+          --no-symbols --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"

@@ -8,11 +8,11 @@
 
 워크플로는 관련 경로가 바뀌는 `main` 푸시와 `main` 대상 PR을 검증합니다. 수동 실행에서 `publish` 입력의 기본값은 `false`입니다. GitHub는 기본 브랜치에 워크플로 파일이 있으면 수동 실행 메뉴를 표시합니다. 게시 작업은 `rkttu/LeanSteady`의 `main`에서 운영자가 `publish: true`를 선택했을 때만 시작 조건을 충족합니다. [워크플로 파일](../.github/workflows/aspire-nuget.yml), [GitHub 수동 실행 규칙](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch).
 
-커널 번들 워크플로는 CLI와 커널 릴리스에 사용합니다. 조건에 맞는 버전 태그를 푸시하면 검증한 파일을 GitHub 릴리스에 추가할 수 있습니다. `v*-aspire-assets`에 해당하는 태그는 이 워크플로의 실행 대상에서 제외합니다. 수동 실행은 커널 번들 검증에서 마칩니다. [이전 alpha.3 자산 태그 실행](https://github.com/rkttu/LeanSteady/actions/runs/52690904476)은 당시의 `v*` 규칙을 사용했습니다. [커널 번들 워크플로](../.github/workflows/kernel-bundle.yml).
+커널 번들 워크플로는 CLI와 커널 릴리스에 사용합니다. 조건에 맞는 버전 태그를 푸시하면 검증한 파일을 GitHub 릴리스에 추가할 수 있습니다. 새 워크플로는 `v*-aspire-assets` 태그를 실행 대상에서 제외합니다. 수동 실행은 커널 번들 검증에서 마칩니다. [이전 alpha.3 자산 태그 실행](https://github.com/rkttu/LeanSteady/actions/runs/52690904476)은 당시의 `v*` 규칙을 사용했습니다. GitHub는 해당 태그에서 이전 워크플로 파일을 읽고 과거 작업을 다시 실행할 때도 당시 커밋을 사용합니다. 커널 검증을 수동으로 실행할 때는 변경을 반영한 브랜치를 선택합니다. [커널 번들 워크플로](../.github/workflows/kernel-bundle.yml), [GitHub 재실행 동작](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
 
 ## 패키지 해시와 플랫폼별 검증 결과
 
-패키징 작업은 실행 시도마다 .NET SDK 10.0.405로 `LeanSteady.Aspire.0.1.0-alpha.3.nupkg`를 한 번 빌드합니다. 사전 검사는 메타데이터, README, 라이선스와 고지, 의존성, 파일 목록, 다섯 RID의 구성 파일을 확인합니다. 첫 게시용 검사는 NuGet.org에서 아직 사용하지 않는 패키지 ID를 요구합니다. 공개 버전 인덱스를 조회하면 목록에 표시하지 않는 버전도 확인할 수 있습니다. GitHub 릴리스에 있는 게스트 ZIP과 대응 소스 아카이브의 메타데이터도 검사합니다. [NuGet 패키지 콘텐츠 API](https://learn.microsoft.com/en-us/nuget/api/package-base-address-resource), [게스트 자산 검증 기준](../src/LeanSteady.Aspire.Runner/prepared-assets.json).
+패키징 작업은 실행 시도마다 .NET SDK 10.0.405로 `LeanSteady.Aspire.0.1.0-alpha.3.nupkg`를 한 번 빌드합니다. 사전 검사는 메타데이터, README, 라이선스와 고지, 의존성, 파일 목록, 다섯 RID의 구성 파일을 확인합니다. NuGet.org 공개 인덱스에서 등록 여부를 조회하고 패키지 ID와 버전의 상태를 기록합니다. 이 인덱스에는 목록에 표시하지 않는 버전도 포함합니다. 첫 게시 요청은 미등록 ID를 요구합니다. 기본 검증은 ID 등록 이후에도 로컬 패키지로 수행할 수 있습니다. 사전 검사에서는 GitHub 릴리스에 있는 게스트 ZIP과 대응 소스 아카이브의 메타데이터도 확인합니다. [NuGet 패키지 콘텐츠 API](https://learn.microsoft.com/en-us/nuget/api/package-base-address-resource), [게스트 자산 검증 기준](../src/LeanSteady.Aspire.Runner/prepared-assets.json).
 
 세 소비자 작업은 같은 패키지를 내려받습니다. 작업마다 새 NuGet 패키지 디렉터리에 복원하고 체크아웃 밖에 독립 AppHost를 빌드합니다. SHA-256을 비교하고 AppHost의 `PATH`에서 Node.js와 npm을 찾을 수 없는지 확인합니다. 빈 캐시와 공개 ZIP으로 두 게스트를 실행한 뒤 정상 인증과 잘못된 자격 증명 거부, Redis와 PostgreSQL 데이터 왕복, 정상 종료, 캐시 재사용을 검사합니다. 실행 검증은 `win-x64`, `linux-x64`, `osx-arm64`에서 수행합니다. 패키지 검사는 `linux-arm64`와 `osx-x64`도 포함합니다. [소비자 검증 예제](../samples/LeanSteadyAspire/).
 

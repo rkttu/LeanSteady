@@ -32,6 +32,9 @@ APPHOST_HASHES = {
 WASMTIME_HASH = "661228005770c4a0e1435e1a606a52557f3fd1fda3993927559b40a900867208"
 PACKAGE_ID = "LeanSteady.Aspire"
 VERSION = "0.1.0-alpha.3"
+NORMALIZED_NUGET_VERSION = re.compile(
+    r"[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[a-z0-9-]+(?:\.[a-z0-9-]+)*)?", re.ASCII | re.IGNORECASE,
+)
 PACKAGE = f"{PACKAGE_ID}.{VERSION}.nupkg"
 PROJECT = ROOT / f"src/{PACKAGE_ID}/{PACKAGE_ID}.csproj"
 REPOSITORY = "https://github.com/rkttu/LeanSteady"
@@ -95,11 +98,11 @@ def nuget_base():
     return address
 
 
-def check_nuget_availability(base):
+def check_nuget_availability(base, *, require_available=False):
     # The NuGet.org content resource includes unlisted versions.
     url = f"{base}/{PACKAGE_ID.lower()}/index.json"
     try:
-        versions = read_json(url)["versions"]
+        response = read_json(url)
     except HTTPError as error:
         with error:
             if error.code != 404:
@@ -109,11 +112,15 @@ def check_nuget_availability(base):
                     "NuGet.org returned an unrecognized package lookup response")
         return {"url": url, "httpStatus": 404, "packageIdExists": False, "versionExists": False}
 
-    require(isinstance(versions, list) and versions and all(isinstance(version, str) for version in versions),
+    versions = response.get("versions") if isinstance(response, dict) else None
+    require(isinstance(versions, list) and versions and all(isinstance(version, str) and
+            NORMALIZED_NUGET_VERSION.fullmatch(version) for version in versions),
             "NuGet.org returned an invalid version list")
-    require(VERSION.lower() not in {version.lower() for version in versions},
-            f"NuGet.org already contains {PACKAGE_ID} {VERSION}")
-    raise ValueError(f"NuGet.org already contains the {PACKAGE_ID} ID; verify ownership before first publication")
+    version_exists = VERSION.lower() in {version.lower() for version in versions}
+    if require_available:
+        require(not version_exists, f"NuGet.org already contains {PACKAGE_ID} {VERSION}")
+        raise ValueError(f"NuGet.org already contains the {PACKAGE_ID} ID; verify ownership before first publication")
+    return {"url": url, "httpStatus": 200, "packageIdExists": True, "versionExists": version_exists}
 
 
 def verify_public_assets(metadata_token=None):
@@ -241,12 +248,14 @@ def inspect_package(package, commit, base, cache):
     return report
 
 
-def stage(output, commit, base, cache, metadata_token):
+def stage(output, commit, base, cache, metadata_token, *, require_available):
     output.mkdir(parents=True, exist_ok=True)
     require(not any(output.iterdir()), "Use an empty staging output directory")
     sdk = subprocess.check_output(["dotnet", "--version"], cwd=ROOT, text=True).strip()
     require(sdk == SDK_VERSION, f"Select .NET SDK {SDK_VERSION} for the verified .NET AppHost inputs")
-    availability = check_nuget_availability(base)
+    availability = check_nuget_availability(base, require_available=require_available)
+    print(f"NuGet.org HTTP {availability['httpStatus']} for {PACKAGE_ID}. "
+          f"ID exists = {availability['packageIdExists']}. Version exists = {availability['versionExists']}.")
     assets = verify_public_assets(metadata_token)
 
     config = cache.parent / "NuGet.Config"
@@ -277,11 +286,14 @@ def main():
     mode.add_argument("--output", type=Path, help="Empty output directory for the Release package and evidence")
     mode.add_argument("--check-package", type=Path, help="Previously verified candidate to recheck before publishing")
     parser.add_argument("--sha256", help="Required expected digest when rechecking an existing candidate")
+    parser.add_argument("--require-available", action="store_true", help="Fail staging if the package ID is already registered")
     args = parser.parse_args()
     if args.check_package and (not args.sha256 or not re.fullmatch(r"[a-fA-F0-9]{64}", args.sha256)):
         parser.error("--check-package requires a 64-character --sha256 digest")
     if args.output and args.sha256:
         parser.error("--sha256 is only for --check-package")
+    if args.check_package and args.require_available:
+        parser.error("--require-available is only for --output; --check-package always requires an available ID")
 
     metadata_token = os.environ.pop("LEANSTEADY_RELEASE_METADATA_TOKEN", None)
     try:
@@ -293,11 +305,11 @@ def main():
         with tempfile.TemporaryDirectory(prefix="leansteady-aspire-stage-") as directory:
             cache = Path(directory) / "packages"
             if args.output:
-                stage(args.output.resolve(), commit, base, cache, metadata_token)
+                stage(args.output.resolve(), commit, base, cache, metadata_token, require_available=args.require_available)
             else:
                 report = inspect_package(args.check_package, commit, base, cache)
                 require(report["package"]["sha256"] == args.sha256.lower(), "Candidate changed during pre-publish verification")
-                check_nuget_availability(base)
+                check_nuget_availability(base, require_available=True)
                 print(f"Rechecked {PACKAGE} (SHA-256 {report['package']['sha256']}); NuGet.org ID and version are available")
     except (OSError, RuntimeError, ValueError, AttributeError, KeyError, BadZipFile, ET.ParseError, struct.error,
             subprocess.SubprocessError) as error:

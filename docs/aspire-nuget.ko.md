@@ -2,7 +2,7 @@
 
 [English](aspire-nuget.md)
 
-`LeanSteady Aspire NuGet` 워크플로는 `LeanSteady.Aspire`의 `0.1.0-alpha.4`을 빌드하고 검증합니다. 기본 실행은 검증을 마친 뒤 Release nupkg와 테스트 보고서를 GitHub Actions에 보관합니다. 테스트 AppHost는 [alpha.3 자산 프리릴리스](https://github.com/rkttu/LeanSteady/releases/tag/v0.1.0-alpha.3-aspire-assets)에서 준비된 커널과 서비스 ZIP을 가져옵니다.
+`LeanSteady Aspire NuGet` 워크플로는 `LeanSteady.Aspire`의 `0.1.0-alpha.4`를 빌드하고 검증합니다. 기본 실행은 검증을 마친 뒤 Release nupkg와 테스트 보고서를 GitHub Actions에 보관합니다. 테스트 AppHost는 [alpha.3 자산 프리릴리스](https://github.com/rkttu/LeanSteady/releases/tag/v0.1.0-alpha.3-aspire-assets)에서 준비된 커널과 서비스 ZIP을 가져옵니다.
 
 ## 검증 실행과 릴리스 트리거
 

@@ -2,7 +2,7 @@
 
 [한국어](aspire-nuget.ko.md)
 
-The `LeanSteady Aspire NuGet` workflow builds and tests `LeanSteady.Aspire` `0.1.0-alpha.3`. By default, it stops after verification and retains the Release nupkg and test results in GitHub Actions. The [alpha.3 guest asset prerelease](https://github.com/rkttu/LeanSteady/releases/tag/v0.1.0-alpha.3-aspire-assets) supplies the prepared kernel and service ZIPs that the test AppHosts use.
+The `LeanSteady Aspire NuGet` workflow builds and tests `LeanSteady.Aspire` `0.1.0-alpha.4`. By default, it stops after verification and retains the Release nupkg and test results in GitHub Actions. The [alpha.3 guest asset prerelease](https://github.com/rkttu/LeanSteady/releases/tag/v0.1.0-alpha.3-aspire-assets) supplies the prepared kernel and service ZIPs that the test AppHosts use.
 
 ## Workflow runs and release triggers
 
@@ -12,7 +12,7 @@ The kernel bundle workflow serves the CLI and kernel release path. A matching ve
 
 ## Package identity and consumer evidence
 
-The pack job builds `LeanSteady.Aspire.0.1.0-alpha.3.nupkg` once per run attempt with .NET SDK 10.0.405. Preflight checks the package metadata, documentation, license notices, dependencies, file inventory, and all five RID payloads. It records the ID and version status from the public NuGet.org index, which includes unlisted versions. A publishing request for this first release requires an unused ID. Dry runs can continue to verify the local package after the ID is registered. Preflight also checks GitHub release metadata for the guest ZIPs and corresponding source archives. [Package Base Address API](https://learn.microsoft.com/en-us/nuget/api/package-base-address-resource), [guest asset pins](../src/LeanSteady.Aspire.Runner/prepared-assets.json).
+The pack job builds `LeanSteady.Aspire.0.1.0-alpha.4.nupkg` once per run attempt with .NET SDK 10.0.405. Preflight checks the package metadata, documentation, license notices, dependencies, file inventory, and all five RID payloads. It records the ID and version status from the public NuGet.org index, which includes unlisted versions. Publication requires the previous version `0.1.0-alpha.3` in the index and an unused candidate version. Dry runs can verify an already published version. Preflight also checks GitHub release metadata for the guest ZIPs and corresponding source archives. [Package Base Address API](https://learn.microsoft.com/en-us/nuget/api/package-base-address-resource), [guest asset pins](../src/LeanSteady.Aspire.Runner/prepared-assets.json).
 
 Three consumer jobs download that package. Each restores the package into a fresh NuGet package directory and builds an independent AppHost outside the checkout. The jobs compare SHA-256, check that the AppHost's `PATH` resolves neither Node.js nor npm, and exercise both guests with an empty cache and the public ZIPs. They test valid and invalid credentials, Redis and PostgreSQL round trips, graceful shutdown, and cache reuse. The runtime jobs cover `win-x64`, `linux-x64`, and `osx-arm64`. Package inspection covers `linux-arm64` and `osx-x64` as well. [Consumer verification](../samples/LeanSteadyAspire/).
 
@@ -58,4 +58,4 @@ After a successful push and registry validation, confirm the version and owner a
 
 ## Verification scope
 
-The dry run covers package inspection, public guest asset availability, and the three AppHost runtime targets. The first token exchange and upload require the protected GitHub environment and an eligible NuGet.org policy. The guest source bundles and licensing notices are available with the public guest assets. [Alpha.3 guest assets](https://github.com/rkttu/LeanSteady/releases/tag/v0.1.0-alpha.3-aspire-assets), [local guest setup and cache behavior](aspire.md).
+The dry run covers package inspection, public guest asset availability, and the three AppHost runtime targets. Token exchange and upload require the protected GitHub environment and an eligible NuGet.org policy. The guest source bundles and licensing notices are available with the public guest assets. [Alpha.3 guest assets](https://github.com/rkttu/LeanSteady/releases/tag/v0.1.0-alpha.3-aspire-assets), [local guest setup and cache behavior](aspire.md).

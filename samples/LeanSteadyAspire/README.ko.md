@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-예제는 .NET 10과 Aspire 13.6.5를 사용하며 `LeanSteady.Aspire`의 `0.1.0-alpha.3`을 참조합니다. AppHost는 인증을 사용하는 Redis 및 PostgreSQL 게스트와 루프백 전용 ASP.NET Core 앱을 시작합니다. Windows x64, glibc 기반 Linux x64 및 ARM64, macOS Apple Silicon 및 Intel에서 동일한 로컬 NuGet 패키지를 복원합니다. 실행기는 .NET으로 준비된 커널과 각 서비스 자산을 검증하고 설치합니다. [AppHost 프로젝트](AppHost/AppHost.csproj), [패키지 안내](../../docs/aspire.ko.md)
+예제는 .NET 10과 Aspire 13.6.5를 사용하며 `LeanSteady.Aspire`의 `0.1.0-alpha.4`을 참조합니다. AppHost는 인증을 사용하는 Redis 및 PostgreSQL 게스트와 루프백 전용 ASP.NET Core 앱을 시작합니다. Windows x64, glibc 기반 Linux x64 및 ARM64, macOS Apple Silicon 및 Intel에서 동일한 로컬 NuGet 패키지를 복원합니다. 실행기는 .NET으로 준비된 커널과 각 서비스 자산을 검증하고 설치합니다. [AppHost 프로젝트](AppHost/AppHost.csproj), [패키지 안내](../../docs/aspire.ko.md)
 
 ## 독립 소비자 실행과 자동 검증
 

@@ -287,7 +287,7 @@ public sealed class OciRegistryClient : IDisposable
     }
 
     private async Task<HttpResponseMessage> GetHttpsAsync(Uri uri, string? bearer, string endpoint,
-        CancellationTokenSource idleTimeout)
+        CancellationTokenSource idleTimeout, bool allowTokenRefresh = false)
     {
         bool acceptManifests = bearer is not null;
         for (int redirects = 0; ; redirects++)
@@ -302,7 +302,8 @@ public sealed class OciRegistryClient : IDisposable
             idleTimeout.CancelAfter(OciFormats.NetworkIdleTimeout);
             var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, idleTimeout.Token)
                 .ConfigureAwait(false);
-            if (response.IsSuccessStatusCode)
+            if (response.IsSuccessStatusCode ||
+                (allowTokenRefresh && bearer is not null && response.StatusCode == HttpStatusCode.Unauthorized))
                 return response;
 
             using (response)
@@ -330,23 +331,33 @@ public sealed class OciRegistryClient : IDisposable
 
         internal async Task<HttpResponseMessage> GetAsync(string endpoint, CancellationTokenSource idleTimeout)
         {
-            if (_token is null)
-            {
-                string scope = Uri.EscapeDataString($"repository:{reference.Repository}:pull");
-                var auth = new Uri($"https://auth.docker.io/token?service=registry.docker.io&scope={scope}");
-                using var response = await client.GetHttpsAsync(auth, null, "pull token", idleTimeout).ConfigureAwait(false);
-                await using var source = await response.Content.ReadAsStreamAsync(idleTimeout.Token).ConfigureAwait(false);
-                byte[] bytes = await OciFormats.ReadBoundedAsync(source, "Docker Hub token", idleTimeout.Token, idleTimeout)
-                    .ConfigureAwait(false);
-                using var document = OciFormats.ParseObject(bytes, "Docker Hub token");
-                _token = OciFormats.StringProperty(document.RootElement, "token");
-                if (string.IsNullOrWhiteSpace(_token) || _token.Any(character => char.IsWhiteSpace(character) ||
-                    char.IsControl(character) || !char.IsAscii(character)))
-                    throw new InvalidDataException("Docker Hub did not return a valid pull token.");
-            }
-
             var uri = new Uri($"{Registry}/v2/{reference.Repository}/{endpoint}");
+            _token ??= await RequestTokenAsync(idleTimeout).ConfigureAwait(false);
+            var response = await client.GetHttpsAsync(uri, _token, endpoint, idleTimeout, allowTokenRefresh: true)
+                .ConfigureAwait(false);
+            if (response.StatusCode != HttpStatusCode.Unauthorized)
+                return response;
+
+            response.Dispose();
+            _token = await RequestTokenAsync(idleTimeout).ConfigureAwait(false);
             return await client.GetHttpsAsync(uri, _token, endpoint, idleTimeout).ConfigureAwait(false);
+        }
+
+        private async Task<string> RequestTokenAsync(CancellationTokenSource idleTimeout)
+        {
+            idleTimeout.Token.ThrowIfCancellationRequested();
+            string scope = Uri.EscapeDataString($"repository:{reference.Repository}:pull");
+            var auth = new Uri($"https://auth.docker.io/token?service=registry.docker.io&scope={scope}");
+            using var response = await client.GetHttpsAsync(auth, null, "pull token", idleTimeout).ConfigureAwait(false);
+            await using var source = await response.Content.ReadAsStreamAsync(idleTimeout.Token).ConfigureAwait(false);
+            byte[] bytes = await OciFormats.ReadBoundedAsync(source, "Docker Hub token", idleTimeout.Token, idleTimeout)
+                .ConfigureAwait(false);
+            using var document = OciFormats.ParseObject(bytes, "Docker Hub token");
+            string? token = OciFormats.StringProperty(document.RootElement, "token");
+            if (string.IsNullOrWhiteSpace(token) || token.Any(character => char.IsWhiteSpace(character) ||
+                char.IsControl(character) || !char.IsAscii(character)))
+                throw new InvalidDataException("Docker Hub did not return a valid pull token.");
+            return token;
         }
 
         internal async Task<(string Path, byte[]? Body)> FetchAsync(string category, OciDescriptor descriptor,

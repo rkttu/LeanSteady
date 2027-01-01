@@ -184,22 +184,35 @@ class ImagePull:
         self.downloads = 0
         self.download_bytes = 0
 
+    def _request_token(self):
+        scope = quote(f"repository:library/{self.image}:pull", safe="")
+        auth_url = f"https://auth.docker.io/token?service=registry.docker.io&scope={scope}"
+        with self.opener.open(auth_url, timeout=45) as response:
+            token = json_object(response.read(JSON_LIMIT + 1), "Docker Hub token").get("token")
+        if not isinstance(token, str) or not token:
+            raise ValueError("Docker Hub did not return a pull token")
+        return token
+
+    def _open_registry(self, url):
+        request = Request(url, headers={"Accept": ACCEPT})
+        request.add_unredirected_header("Authorization", f"Bearer {self.token}")
+        return self.opener.open(request, timeout=45)
+
     def request(self, endpoint):
         if self.offline:
             raise ValueError("Network access is disabled")
         try:
             if self.token is None:
-                scope = quote(f"repository:library/{self.image}:pull", safe="")
-                auth_url = f"https://auth.docker.io/token?service=registry.docker.io&scope={scope}"
-                with self.opener.open(auth_url, timeout=45) as response:
-                    token = json_object(response.read(JSON_LIMIT + 1), "Docker Hub token").get("token")
-                if not isinstance(token, str) or not token:
-                    raise ValueError("Docker Hub did not return a pull token")
-                self.token = token
+                self.token = self._request_token()
             url = f"{REGISTRY}/v2/library/{self.image}/{endpoint}"
-            request = Request(url, headers={"Accept": ACCEPT})
-            request.add_unredirected_header("Authorization", f"Bearer {self.token}")
-            return self.opener.open(request, timeout=45)
+            try:
+                return self._open_registry(url)
+            except HTTPError as error:
+                if error.code != 401 or error.url != url:
+                    raise
+                error.close()
+            self.token = self._request_token()
+            return self._open_registry(url)
         except HTTPError as error:
             error.close()
             raise ValueError(f"Docker Hub HTTP {error.code} for {self.image} {endpoint}") from error

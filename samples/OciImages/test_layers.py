@@ -5,6 +5,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from layers import LayerError, merge_layers
 
@@ -38,6 +39,18 @@ class LayersTest(unittest.TestCase):
         path = self.root / f"{self.layer_count}.layer"
         path.write_bytes(gzip.compress(content) if compressed else content)
         return path, "sha256:" + hashlib.sha256(content).hexdigest()
+
+    @patch("layers._MAX_ENTRIES", 4)
+    def test_merged_entry_limit_counts_implicit_parents_across_layers(self):
+        lower = self.make_layer(entry("a/b/file"))
+        upper = self.make_layer(entry("a/b/another"))
+        merge_layers((lower, upper), self.destination)
+        with tarfile.open(self.destination) as guest:
+            self.assertEqual(guest.getnames(), [".", "a", "a/b", "a/b/another", "a/b/file"])
+        original = self.destination.read_bytes()
+        with self.assertRaisesRegex(LayerError, "merged entry count"):
+            merge_layers((lower, self.make_layer(entry("c/d"))), self.destination)
+        self.assertEqual(original, self.destination.read_bytes())
 
     def test_whiteouts_hide_only_lower_entries_and_directory_keeps_metadata(self):
         lower = self.make_layer(

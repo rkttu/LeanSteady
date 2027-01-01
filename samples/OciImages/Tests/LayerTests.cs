@@ -19,6 +19,7 @@ internal static class LayerTests
         yield return (nameof(RejectsUnsafePathsCollisionsAndUnsupportedTypes), RejectsUnsafePathsCollisionsAndUnsupportedTypes);
         yield return (nameof(RejectsWrongDiffIdAndTruncatedGzip), RejectsWrongDiffIdAndTruncatedGzip);
         yield return (nameof(ConcatenatedGzipMembersAndPadding), ConcatenatedGzipMembersAndPadding);
+        yield return (nameof(PaddedGzipUsesBlockReadsAndValidatesTrailers), PaddedGzipUsesBlockReadsAndValidatesTrailers);
         yield return (nameof(RejectsInvalidTarTerminatorAndOversizedMetadata), RejectsInvalidTarTerminatorAndOversizedMetadata);
         yield return (nameof(RejectsCyclesAndHardLinksToDirectories), RejectsCyclesAndHardLinksToDirectories);
         yield return (nameof(RootOpaqueKeepsSameLayerEntries), RootOpaqueKeepsSameLayerEntries);
@@ -162,6 +163,58 @@ internal static class LayerTests
 
         second[^8] ^= 1;
         await Check.ThrowsAsync<InvalidDataException>(() => fixture.Merge(fixture.Blob([.. first, .. second], GzipMediaType, diffId)));
+    }
+
+    private static async Task PaddedGzipUsesBlockReadsAndValidatesTrailers()
+    {
+        using var fixture = new Fixture();
+        byte[] data = new byte[1024 * 1024];
+        new Random(1).NextBytes(data);
+        var first = Fixture.Gzip(data.AsSpan(0, 511_013));
+        var second = Fixture.Gzip(data.AsSpan(511_013));
+        byte[] padded = [.. first, 0, 0, .. second, 0];
+        string path = Path.Combine(fixture.Root, "padded.gz");
+
+        async Task Expand(byte[] payload, long budget)
+        {
+            await File.WriteAllBytesAsync(path, payload);
+            using var source = new CountingFileStream(path);
+            using var output = File.Create(fixture.Destination);
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            long size = await OciGzip.ExpandAsync(source, output, hash, budget, new byte[128 * 1024], CancellationToken.None);
+            Check.Equal(data.LongLength, size);
+            Check.SequenceEqual(SHA256.HashData(data), hash.GetHashAndReset());
+            Check.True(source.SingleByteReads < 4096, $"Unexpected single-byte reads: {source.SingleByteReads}");
+        }
+
+        await Expand(padded, data.Length);
+        Check.SequenceEqual(data, await File.ReadAllBytesAsync(fixture.Destination));
+        await Check.ThrowsAsync<InvalidDataException>(() => Expand(padded, data.Length - 1), "expanded layer size");
+        foreach (int offset in new[] { 8, 4 })
+        {
+            var damaged = (byte[])second.Clone();
+            damaged[^offset] ^= 1;
+            await Check.ThrowsAsync<InvalidDataException>(() => Expand([.. first, 0, .. damaged], data.Length), "checksum or size");
+        }
+        await Check.ThrowsAsync<EndOfStreamException>(() => Expand(padded[..^3], data.Length));
+    }
+
+    private sealed class CountingFileStream(string path) : FileStream(path, FileMode.Open, FileAccess.Read)
+    {
+        internal int SingleByteReads { get; private set; }
+
+        public override int ReadByte()
+        {
+            SingleByteReads++;
+            return base.ReadByte();
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (buffer.Length == 1)
+                SingleByteReads++;
+            return base.Read(buffer);
+        }
     }
 
     private static async Task RejectsInvalidTarTerminatorAndOversizedMetadata()

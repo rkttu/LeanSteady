@@ -4,6 +4,56 @@
 
 소스 코드를 사용하는 예제는 저장소 루트에서 실행합니다. [빠른 시작](../README.ko.md#빠른-시작)에서 릴리스 바이너리를 받아 BusyBox를 부팅할 수 있습니다.
 
+## Docker Hub 이미지와 루프백 서비스
+
+CLI 실행 파일이 PATH에 있으면 아래 명령으로 이미지 가져오기, 로컬 목록 조회, 일회성 실행을 시험할 수 있습니다. 소스 체크아웃에서는 `leansteady` 자리에 `dotnet run --project src/LeanSteady.Cli -c Release --`를 씁니다.
+
+```sh
+leansteady pull alpine
+leansteady images
+leansteady run alpine uname -m
+```
+
+CLI는 `alpine`을 `docker.io/library/alpine:latest`로 해석합니다. `namespace/image:tag`와 `repository@sha256:<16진수 64자리>`도 지원합니다. digest는 이미지 인덱스 또는 Linux ARM64 매니페스트를 가리킬 수 있습니다. `pull`은 원격 태그를 조회하고 이미지 검증을 마치면 로컬 참조를 갱신합니다. `run`은 검증된 캐시를 우선 사용하며 이미지가 없거나 캐시를 복구할 때 레지스트리에 접속합니다. `images`는 오프라인에서 태그, 설정 ID의 앞 12자리, 압축 레이어와 설정을 합한 바이트 크기, ARM64 매니페스트 digest를 표시합니다. [OCI 디스크립터](https://github.com/opencontainers/image-spec/blob/v1.1.1/descriptor.md)
+
+기본 캐시는 .NET이 반환하는 사용자별 LocalApplicationData 디렉터리의 `LeanSteady/Oci`에 둡니다. `LEANSTEADY_OCI_CACHE`에 절대 경로를 지정하면 캐시를 분리할 수 있습니다. 첫 `run`에서 공식 unkernel 사전 준비 번들을 받아 ZIP과 Wasm, initramfs를 검증합니다. `LEANSTEADY_KERNEL_ASSET_DIRECTORY`에 `leansteady-aspire-alpha.3-kernel.zip`을 둔 디렉터리의 절대 경로를 지정하면 로컬 파일을 사용합니다. 검증을 마친 이미지와 커널이 캐시에 있으면 오프라인에서 실행할 수 있습니다. 이 경로는 kwemu 인터프리터를 사용하며 호스트에 Python, Node.js, Docker를 설치하지 않아도 실행할 수 있습니다. [사전 준비 커널 릴리스와 대응 소스](https://github.com/rkttu/LeanSteady/releases/tag/v0.1.0-alpha.3-aspire-assets)
+
+### Redis와 Nginx의 루프백 접속
+
+서비스와 클라이언트는 별도 터미널에서 실행합니다. `-p 호스트:게스트`는 호스트의 `127.0.0.1`에서 TCP 연결을 받습니다. 호스트 포트로 `0`을 지정하면 운영체제가 포트를 선택하고 CLI가 표준 오류에 포트 번호를 표시합니다. 같은 호스트의 다른 프로세스도 해당 포트에 접속할 수 있습니다.
+
+```sh
+leansteady run -p 16379:6379 redis:alpine
+# 별도 터미널
+redis-cli -h 127.0.0.1 -p 16379 PING
+redis-cli -h 127.0.0.1 -p 16379 SET greeting hello
+redis-cli -h 127.0.0.1 -p 16379 GET greeting
+redis-cli -h 127.0.0.1 -p 16379 SHUTDOWN NOSAVE NOW
+```
+
+이 게스트에서 Redis는 시그널을 받은 뒤 종료를 지연할 수 있습니다. 임시 세션에서 `SHUTDOWN NOSAVE NOW`를 보내면 Redis가 세션 데이터를 폐기하고 직접 종료합니다. Ctrl+C는 CLI 실행을 취소하고 포워딩을 해제합니다. Nginx는 `leansteady run -p 18080:80 nginx:alpine`으로 실행한 뒤 별도 터미널에서 `http://127.0.0.1:18080/`에 접속합니다. [Redis SHUTDOWN](https://redis.io/docs/latest/commands/shutdown/)
+
+### PostgreSQL의 SCRAM 인증
+
+포트 포워딩은 게스트의 루프백에 연결합니다. 이 경로에서도 PostgreSQL이 비밀번호를 요구하도록 `POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256`을 지정합니다. Bash에서 화면에 표시하지 않고 임시 비밀번호를 입력한 뒤 변수 이름만 LeanSteady에 전달합니다.
+
+```bash
+read -rsp 'Temporary PostgreSQL password: ' POSTGRES_PASSWORD
+printf '\n'
+export POSTGRES_PASSWORD
+leansteady run -p 15432:5432 -e POSTGRES_PASSWORD \
+  -e POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 postgres:alpine
+unset POSTGRES_PASSWORD
+```
+
+PowerShell 7에서는 `$env:POSTGRES_PASSWORD = Read-Host -MaskInput 'Temporary PostgreSQL password'`로 값을 지정합니다. 같은 실행 명령을 한 줄로 입력한 뒤 `Remove-Item Env:POSTGRES_PASSWORD`로 변수를 지웁니다. 별도 터미널에서 `psql -h 127.0.0.1 -p 15432 -U postgres -W -c 'SELECT 1;'`을 실행하면 비밀번호를 입력할 수 있습니다. 잘못된 비밀번호를 입력하면 PostgreSQL이 연결을 거부합니다. [PostgreSQL initdb 인증 옵션](https://www.postgresql.org/docs/current/app-initdb.html) [Docker 공식 PostgreSQL 이미지](https://hub.docker.com/_/postgres)
+
+### 이미지 실행 설정과 지원 범위
+
+`IMAGE` 뒤의 인수는 이미지의 Cmd를 대체하며 Entrypoint는 유지합니다. CLI는 이미지의 Env, WorkingDir, User를 적용합니다. `-e KEY=VALUE`로 값을 지정하거나 `-e KEY`로 호스트 환경의 값을 가져옵니다. 호스트에 해당 변수가 없으면 이미지의 값을 지웁니다. CLI 자체는 `-e`로 받은 값을 출력하지 않으며 게스트 명령의 표준 출력과 오류 스트림, 종료 코드를 전달합니다.
+
+이미지 명령은 LeanSteady에서 부팅할 수 있는 공개 Docker Hub `linux/arm64` 이미지와 지원되는 tar 또는 gzip 레이어를 처리합니다. `run`은 임시 게스트 저장소를 사용하며 `-p`와 `-e`를 받습니다. Docker 런타임 정책, 볼륨, 특권 모드, UDP, tty, 백그라운드 실행은 지원 범위 밖에 있습니다. [레이어 형식과 게스트 범위](../samples/OciImages/Runner/README.ko.md)
+
 ## .NET 애플리케이션에서 Linux 세션 사용
 
 `leansteady --prepare .artifacts` 또는 `LeanSteadyBundle.BuildAsync`로 부팅 파일을 준비한 뒤 .NET 10 프로젝트에서 `src/LeanSteady.Sdk/LeanSteady.Sdk.csproj`를 참조합니다. `dotnet pack src/LeanSteady.Sdk -c Release`로 로컬 NuGet 패키지를 만들 수 있습니다. 다음 예제는 커널을 컴파일하고 Linux를 부팅한 뒤 게스트 파일을 만들어 명령의 표준 입력으로 보냅니다. [unkernel 프로그램과 파이프 API](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/2.programs.md)

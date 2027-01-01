@@ -169,6 +169,23 @@ public sealed class LeanSteadySession : IAsyncDisposable
         }
     }
 
+    internal async Task<int> RunOciProcessAsync(string[] arguments, string stopSignal, Stream? standardOutput,
+        Stream? standardError, CancellationToken cancellationToken)
+    {
+        byte[] open = GuestCommand.CreateOpen($"/run/kw-lower/{MountBoot.OciLauncher}", arguments, "/");
+        using var opening = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime);
+        await _commands.WaitAsync(opening.Token).ConfigureAwait(false);
+        try
+        {
+            return await GuestCommand.RunOciProcessAsync(_control, open, stopSignal, standardOutput, standardError,
+                _lifetime, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _commands.Release();
+        }
+    }
+
     /// <summary>Copies a Linux file from an absolute guest path into a caller-owned stream.</summary>
     public Task ReadFileAsync(string path, Stream destination, CancellationToken cancellationToken = default)
     {
@@ -216,11 +233,15 @@ public sealed class LeanSteadySession : IAsyncDisposable
             {
                 try
                 {
-                    int exit = _rootfs is null
-                        ? await RunAsync("/bin/true", cancellationToken: cancellationToken).ConfigureAwait(false)
-                        : await RunAsync("/bin/sh", ["-c", RootfsImage.CheckCommand],
-                            cancellationToken: cancellationToken).ConfigureAwait(false);
-                    if (_rootfs is not null && exit != 0)
+                    int exit = _rootfs switch
+                    {
+                        { IsOci: true } => await RunAsync("/run/kw-lower/bin/busybox", ["true"],
+                            cancellationToken: cancellationToken).ConfigureAwait(false),
+                        not null => await RunAsync("/bin/sh", ["-c", RootfsImage.CheckCommand],
+                            cancellationToken: cancellationToken).ConfigureAwait(false),
+                        _ => await RunAsync("/bin/true", cancellationToken: cancellationToken).ConfigureAwait(false)
+                    };
+                    if (_rootfs is { IsOci: false } && exit != 0)
                         throw new InvalidDataException($"'{_rootfs.ImagePath}' did not boot a {RootfsImage.SupportedDistributions} root filesystem.");
                     if (exit != 0) throw new IOException($"The Linux readiness check exited with code {exit}.");
                     return;

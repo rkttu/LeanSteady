@@ -3,10 +3,11 @@ using System.Text;
 internal sealed class MountBoot(string directory) : IDisposable
 {
     public const string InitScript = "wasmtime-mount-init";
+    public const string OciLauncher = "wasmtime-oci-exec";
     public const string BootArgs = "console=hvc0 rdinit=/" + InitScript;
     public string DirectoryPath { get; } = directory;
 
-    public static MountBoot Create(string baseBootDirectory, string script)
+    public static MountBoot Create(string baseBootDirectory, string script, bool includeOciLauncher = false)
     {
         var boot = new MountBoot(Directory.CreateTempSubdirectory("leansteady-boot-").FullName);
         try
@@ -19,6 +20,14 @@ internal sealed class MountBoot(string directory) : IDisposable
 
             // Linux accepts concatenated newc archives. Add the script only to this session's initramfs.
             WriteEntry(initrd, InitScript, 0x81ed, Encoding.UTF8.GetBytes("#!/bin/sh\n" + script.ReplaceLineEndings("\n") + "\n"));
+            if (includeOciLauncher)
+            {
+                using var launcher = typeof(MountBoot).Assembly.GetManifestResourceStream("LeanSteady.Sdk.OciLauncher.arm64")
+                    ?? throw new InvalidOperationException("The SDK is missing its ARM64 launcher.");
+                using var contents = new MemoryStream();
+                launcher.CopyTo(contents);
+                WriteEntry(initrd, OciLauncher, 0x81ed, contents.GetBuffer().AsSpan(0, (int)contents.Length));
+            }
             WriteEntry(initrd, "TRAILER!!!", 0, []);
             return boot;
         }

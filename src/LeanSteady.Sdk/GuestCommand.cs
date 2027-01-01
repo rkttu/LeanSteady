@@ -7,7 +7,7 @@ namespace LeanSteady.Sdk;
 // kwtty v1 over vsock from the pinned guest release.
 internal static class GuestCommand
 {
-    private const byte Open = 1, Data = 2, Resize = 3, Exit = 4, Error = 5, Eof = 7, Stderr = 8;
+    private const byte Open = 1, Data = 2, Resize = 3, Exit = 4, Error = 5, Signal = 6, Eof = 7, Stderr = 8;
     private const byte Term = 1, Arg = 3, Cwd = 4, Pipes = 5, Connect = 6;
     private const int HeaderSize = 4;
     private const byte Critical = 1;
@@ -118,6 +118,42 @@ internal static class GuestCommand
         payload[11] = 2;
         BinaryPrimitives.WriteUInt16LittleEndian(payload[13..], checked((ushort)port));
         return OpenAsync(control, Frame(Open, payload), features: 2, cancellationToken);
+    }
+
+    public static async Task<int> RunOciProcessAsync(GuestControl control, byte[] open, string stopSignal,
+        Stream? output, Stream? error, CancellationToken lifetime, CancellationToken stop)
+    {
+        using var opening = CancellationTokenSource.CreateLinkedTokenSource(lifetime, stop);
+        using var connection = await OpenAsync(control, open, features: 1, opening.Token).ConfigureAwait(false);
+        await SendInputAsync(connection, input: null, opening.Token).ConfigureAwait(false);
+
+        using var running = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(running.Token, stop);
+        var stopRequested = Task.Delay(Timeout.InfiniteTimeSpan, stopping.Token);
+        var reading = ReadOutputAsync(connection, new byte[HeaderSize], output, error, running.Token);
+        try
+        {
+            if (await Task.WhenAny(reading, stopRequested).ConfigureAwait(false) == stopRequested && stop.IsCancellationRequested)
+            {
+                running.CancelAfter(TimeSpan.FromSeconds(5));
+                await connection.WriteAsync(Frame(Signal, Encoding.ASCII.GetBytes(stopSignal)), running.Token)
+                    .ConfigureAwait(false);
+            }
+            int exitCode = await reading.ConfigureAwait(false);
+            stop.ThrowIfCancellationRequested();
+            return exitCode;
+        }
+        catch (Exception ex) when (stop.IsCancellationRequested &&
+            ex is IOException or ChannelClosedException or OperationCanceledException)
+        {
+            throw new OperationCanceledException("The OCI guest was canceled.", ex, stop);
+        }
+        finally
+        {
+            running.Cancel();
+            try { await reading.ConfigureAwait(false); }
+            catch { /* Preserve the outcome above. */ }
+        }
     }
 
     private static async Task<VsockStream> OpenAsync(GuestControl control, byte[] request, byte features,

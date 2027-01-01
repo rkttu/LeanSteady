@@ -96,12 +96,15 @@ public sealed class LeanSteadyKernel : IAsyncDisposable
         return BootRootfsCoreAsync(archivePath, memoryMiB, enableNetwork, console, startupTimeout, cancellationToken);
     }
 
+    internal Task<LeanSteadySession> BootOciRootfsAsync(string archivePath, CancellationToken cancellationToken) =>
+        BootRootfsCoreAsync(archivePath, null, false, null, TimeSpan.FromMinutes(3), cancellationToken, isOci: true);
+
     private async Task<LeanSteadySession> BootRootfsCoreAsync(string? imagePath, int? memoryMiB, bool enableNetwork,
-        Stream? console, TimeSpan? startupTimeout, CancellationToken cancellationToken)
+        Stream? console, TimeSpan? startupTimeout, CancellationToken cancellationToken, bool isOci = false)
     {
         lock (_gate) CheckAvailable();
         var rootfs = await RootfsImage.ResolveAsync(Path.GetDirectoryName(_bootDirectory)!, imagePath, _report,
-            cancellationToken, memoryMiB).ConfigureAwait(false);
+            cancellationToken, memoryMiB, isOci).ConfigureAwait(false);
         try
         {
             return await BootCoreAsync(enableNetwork, console, startupTimeout ?? TimeSpan.FromSeconds(60), rootfs,

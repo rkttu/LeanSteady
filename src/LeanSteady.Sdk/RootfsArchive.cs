@@ -101,10 +101,21 @@ internal sealed record RootfsArchive(string? ExpandedPath, int FilesystemMiB, in
             throw new InvalidDataException($"Invalid path '{path}' in the rootfs archive.");
     }
 
-    public string CreateBootScript(bool interactive) => FormattableString.Invariant($$"""
+    public string CreateBootScript(bool interactive, bool isOci) => FormattableString.Invariant($$"""
         set -e
         if [ "${1-}" = guest ]; then
             base=/run/kw-lower/bin
+            if [ {{(isOci ? 1 : 0)}} = 1 ]; then
+                export PATH="$base"
+                mkdir -p /dev/shm
+                mount -t tmpfs -o nosuid,nodev,mode=1777 tmpfs /dev/shm
+                ln -s /proc/self/fd /dev/fd
+                ln -s /proc/self/fd/0 /dev/stdin
+                ln -s /proc/self/fd/1 /dev/stdout
+                ln -s /proc/self/fd/2 /dev/stderr
+                ip link set lo up
+                exec /run/kw-lower/kw/layer/usr/bin/kwbox tty serve
+            fi
             export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin TERM=xterm
             /usr/lib/kw/rc
             /usr/lib/kw/net background
@@ -136,8 +147,8 @@ internal sealed record RootfsArchive(string? ExpandedPath, int FilesystemMiB, in
 
         mount -t tmpfs -o mode=755,size={{WritableMiB}}m tmpfs /kw/tmp
         mkdir /kw/tmp/upper /kw/tmp/work
-        mount -t overlay overlay -o lowerdir=/kw/layer:/kw/distro,upperdir=/kw/tmp/upper,workdir=/kw/tmp/work,redirect_dir=off,index=off,xino=off,metacopy=off /mnt
-        if ! chroot /mnt /bin/sh -ec '{{RootfsImage.CheckCommand}}'; then
+        mount -t overlay overlay -o lowerdir={{(isOci ? "/kw/distro" : "/kw/layer:/kw/distro")}},upperdir=/kw/tmp/upper,workdir=/kw/tmp/work,redirect_dir=off,index=off,xino=off,metacopy=off /mnt
+        if [ {{(isOci ? 0 : 1)}} = 1 ] && ! chroot /mnt /bin/sh -ec '{{RootfsImage.CheckCommand}}'; then
             echo 'The archive must contain a {{RootfsImage.SupportedDistributions}} ARM64 root filesystem with a working /bin/sh.' >&2
             exit 1
         fi

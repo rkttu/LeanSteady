@@ -170,6 +170,9 @@ def _read_layer(archive, nodes, entry_budget):
                 nodes[path] = _UnresolvedLink(target)
         else:
             nodes[path] = _Inode(member, archive)
+        # Implicit parents occupy nodes even though they have no tar records.
+        if len(nodes) - 1 > _MAX_ENTRIES:
+            raise LayerError("Image exceeds the maximum merged entry count")
 
     for path, node in nodes.items():
         if isinstance(node, _UnresolvedLink):

@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.request import Request
 
 import registry
@@ -110,6 +111,54 @@ class RegistryTests(unittest.TestCase):
             warm = self.prepare_redis(offline=True)
         self.assertEqual(0, warm["downloads"])
         self.assertEqual(4, warm["cache_hits"])
+
+    def test_expired_token_retries_only_the_failed_blob(self):
+        calls = []
+        tokens = iter(("original", "refreshed"))
+        failed = io.BytesIO()
+
+        def respond(request, timeout):
+            if isinstance(request, str):
+                self.assertTrue(request.startswith("https://auth.docker.io/token?"))
+                return Response(json_bytes({"token": next(tokens)}))
+            endpoint = request.full_url.split("/library/redis/")[1]
+            bearer = request.get_header("Authorization")
+            calls.append((endpoint, bearer))
+            if endpoint == f"blobs/{digest(self.config)}" and bearer == "Bearer original":
+                raise HTTPError(request.full_url, 401, "expired", {}, failed)
+            return self.respond(endpoint)
+
+        with patch.object(registry, "build_opener") as opener:
+            opener.return_value.open.side_effect = respond
+            result = self.prepare_redis()
+        self.assertTrue(failed.closed)
+        self.assertEqual(4, result["downloads"])
+        self.assertEqual(calls, [
+            (f"manifests/{digest(self.index)}", "Bearer original"),
+            (f"manifests/{digest(self.manifest)}", "Bearer original"),
+            (f"blobs/{digest(self.config)}", "Bearer original"),
+            (f"blobs/{digest(self.config)}", "Bearer refreshed"),
+            (f"blobs/{digest(self.layer)}", "Bearer refreshed"),
+        ])
+
+    def test_token_refresh_is_bounded_and_only_for_registry_401(self):
+        for site, status, expected in (("registry", 401, 4), ("registry", 403, 2),
+                                       ("auth", 401, 1), ("redirect", 401, 2)):
+            def reject(request, timeout):
+                if isinstance(request, str):
+                    if site != "auth":
+                        return Response(json_bytes({"token": "expired"}))
+                    url = request
+                else:
+                    url = "https://cdn.example/blob" if site == "redirect" else request.full_url
+                raise HTTPError(url, status, "denied", {}, io.BytesIO())
+
+            with self.subTest(site=site, status=status), patch.object(registry, "build_opener") as opener:
+                opener.return_value.open.side_effect = reject
+                with self.assertRaisesRegex(ValueError, f"HTTP {status}"):
+                    self.prepare_redis()
+                self.assertEqual(expected, opener.return_value.open.call_count)
+                self.assertEqual([], list(self.cache.rglob("*.part")))
 
     def test_corrupt_cached_layer_fails_offline_and_repairs_online(self):
         with patch.object(registry.ImagePull, "request", side_effect=self.respond):

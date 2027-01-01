@@ -11,6 +11,9 @@ internal static class RegistryTests
     internal static IEnumerable<(string Name, Func<Task> Run)> Cases()
     {
         yield return (nameof(PinnedColdPullAndOfflineReuse), PinnedColdPullAndOfflineReuse);
+        yield return (nameof(RefreshesExpiredTokenForFailedBlobOnly), RefreshesExpiredTokenForFailedBlobOnly);
+        yield return (nameof(RefreshIsBoundedAndOnlyForRegistryUnauthorized), RefreshIsBoundedAndOnlyForRegistryUnauthorized);
+        yield return (nameof(CancelledPullStopsBeforeTokenRefresh), CancelledPullStopsBeforeTokenRefresh);
         yield return (nameof(RepairsCorruptCacheOnlyOnline), RepairsCorruptCacheOnlyOnline);
         yield return (nameof(InvalidDownloadsNeverPublish), InvalidDownloadsNeverPublish);
         yield return (nameof(ResolveRequiresDigestHeader), ResolveRequiresDigestHeader);
@@ -59,6 +62,73 @@ internal static class RegistryTests
         Check.Equal(0, cached.Downloads);
         Check.Equal(0L, cached.DownloadBytes);
         Check.Equal(0, denied.Calls.Count);
+    }
+
+    private static async Task RefreshesExpiredTokenForFailedBlobOnly()
+    {
+        using var fixture = new Fixture();
+        int tokens = 0, blobs = 0;
+        fixture.Override = uri =>
+        {
+            if (uri.Host == "auth.docker.io" && ++tokens == 2)
+                return Content("""{"token":"renewed"}"""u8.ToArray(), "application/json");
+            if (uri.AbsolutePath.Contains("/blobs/") && ++blobs == 1)
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            return null;
+        };
+        var image = await fixture.Client.PullAsync(fixture.Pin);
+        Check.Equal(4, image.Downloads);
+        Check.Equal(2, tokens);
+        var calls = fixture.Handler.Calls.Where(call => call.Uri.Host == "registry-1.docker.io").ToArray();
+        Check.SequenceEqual(new[] { "fixture-token", "fixture-token", "fixture-token", "renewed", "renewed" },
+            calls.Select(call => call.Bearer));
+        Check.Equal(calls[2].Uri, calls[3].Uri);
+        Check.Equal(fixture.LayerEndpoint, calls[4].Uri.AbsolutePath);
+        Check.SequenceEqual(fixture.Layer, File.ReadAllBytes(fixture.LayerCachePath));
+    }
+
+    private static async Task RefreshIsBoundedAndOnlyForRegistryUnauthorized()
+    {
+        foreach (var (site, status, expectedCalls) in new[]
+        {
+            ("registry", HttpStatusCode.Unauthorized, 4),
+            ("registry", HttpStatusCode.Forbidden, 2),
+            ("auth", HttpStatusCode.Unauthorized, 1),
+            ("redirect", HttpStatusCode.Unauthorized, 3),
+        })
+        {
+            using var fixture = new Fixture();
+            fixture.Override = uri =>
+            {
+                if (uri.Host == "auth.docker.io" && site != "auth")
+                    return null;
+                if (site == "redirect" && uri.Host != "cdn.example")
+                    return Redirect("https://cdn.example/blob");
+                return new HttpResponseMessage(status);
+            };
+            await Check.ThrowsAsync<HttpRequestException>(() => fixture.Client.PullAsync(fixture.Pin), $"HTTP {(int)status}");
+            Check.Equal(expectedCalls, fixture.Handler.Calls.Count);
+            Check.True(fixture.Handler.Calls.All(call => call.Uri.Host != "cdn.example" || call.Bearer is null));
+            Check.True(!File.Exists(fixture.LayerCachePath));
+        }
+    }
+
+    private static async Task CancelledPullStopsBeforeTokenRefresh()
+    {
+        using var fixture = new Fixture();
+        using var cancellation = new CancellationTokenSource();
+        fixture.Override = uri =>
+        {
+            if (uri.AbsolutePath != fixture.LayerEndpoint)
+                return null;
+            cancellation.Cancel();
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        };
+        await Check.ThrowsAsync<OperationCanceledException>(() =>
+            fixture.Client.PullAsync(fixture.Pin, cancellationToken: cancellation.Token));
+        Check.Equal(1, fixture.Handler.Calls.Count(call => call.Uri.Host == "auth.docker.io"));
+        Check.True(!File.Exists(fixture.LayerCachePath));
+        Check.Equal(0, Directory.GetFiles(fixture.ShaDirectory, "*.part").Length);
     }
 
     private static async Task RepairsCorruptCacheOnlyOnline()

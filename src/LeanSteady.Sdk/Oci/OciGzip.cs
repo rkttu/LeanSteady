@@ -76,12 +76,13 @@ internal static class OciGzip
         long byteBudget, byte[] buffer, CancellationToken cancellationToken)
     {
         long size = 0;
-        using var memberInput = new DeflateMemberInput(source);
         byte[] trailer = new byte[8];
         while (source.Position < source.Length)
         {
             cancellationToken.ThrowIfCancellationRequested();
             ReadMemberHeader(source, cancellationToken);
+            long memberStart = source.Position;
+            using var memberInput = new DeflateMemberInput(source);
             long memberSize = 0;
             uint crc = uint.MaxValue;
             using (var decoder = new DeflateStream(memberInput, CompressionMode.Decompress, leaveOpen: true))
@@ -98,6 +99,25 @@ internal static class OciGzip
                     checksum.AppendData(buffer.AsSpan(0, count));
                     await output.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
                 }
+            }
+
+            // DeflateStream may read past the footer and doesn't expose unused input.
+            // Replay in blocks up to the final read, then consume only the remaining
+            // deflate bytes. Never infer a boundary from a matching CRC in the data.
+            source.Position = memberStart;
+            using (var replay = new DeflateMemberInput(source, memberInput.LastReadStart))
+            using (var decoder = new DeflateStream(replay, CompressionMode.Decompress, leaveOpen: true))
+            {
+                long remaining = memberSize;
+                int count;
+                while ((count = await decoder.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) != 0)
+                {
+                    remaining -= count;
+                    if (remaining < 0)
+                        throw new InvalidDataException("Inconsistent gzip member size.");
+                }
+                if (remaining != 0)
+                    throw new InvalidDataException("Inconsistent gzip member size.");
             }
 
             source.ReadExactly(trailer);
@@ -211,18 +231,21 @@ internal static class OciGzip
         }
     }
 
-    private sealed class DeflateMemberInput(FileStream source) : ReadOnlyInput
+    private sealed class DeflateMemberInput(FileStream source, long? preciseFrom = null) : ReadOnlyInput
     {
-        // Limiting reads to one byte leaves the gzip footer in the source stream.
+        internal long LastReadStart { get; private set; }
+
         public override int Read(Span<byte> buffer)
         {
             if (buffer.IsEmpty)
                 return 0;
-            int value = source.ReadByte();
-            if (value < 0)
+            LastReadStart = source.Position;
+            // Bound the exact-read tail to one block, regardless of member size.
+            long limit = preciseFrom is long start ? Math.Max(1, start - LastReadStart) : 1024;
+            int count = source.Read(buffer[..(int)Math.Min(limit, buffer.Length)]);
+            if (count == 0)
                 throw new InvalidDataException("Truncated gzip layer member.");
-            buffer[0] = (byte)value;
-            return 1;
+            return count;
         }
 
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)

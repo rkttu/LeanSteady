@@ -1,16 +1,20 @@
 # LeanSteady guests in Aspire
 
-`LeanSteady.Aspire` runs Redis 8.8.1 and PostgreSQL 18.7 in separate ARM64 Alpine 3.25 guests for local development and integration tests. This local prerelease uses the .NET 10 SDK and runtime and Aspire 13.6.5. A single package includes framework-dependent runners and the Wasmtime 50.0.1 native library for Windows x64, glibc-based Linux x64 and ARM64, and macOS Apple Silicon and Intel. Aspire starts a local runner that matches the AppHost process architecture. The guest remains ARM64 across all five hosts. [Aspire executable resources](https://learn.microsoft.com/dotnet/aspire/fundamentals/orchestrate-resources)
+`LeanSteady.Aspire` runs Redis 8.8.1 and PostgreSQL 18.7 in separate ARM64 Alpine 3.25 guests for local development and integration tests. This prerelease uses the .NET 10 SDK and runtime and Aspire 13.6.5. A single package includes framework-dependent runners and the Wasmtime 50.0.1 native library for Windows x64, glibc-based Linux x64 and ARM64, and macOS Apple Silicon and Intel. Aspire starts a local runner that matches the AppHost process architecture. The guest remains ARM64 across all five hosts. [Aspire executable resources](https://learn.microsoft.com/dotnet/aspire/fundamentals/orchestrate-resources)
+
+## NuGet installation
+
+Run `dotnet add package LeanSteady.Aspire --version 0.1.0-alpha.4` in the AppHost project to install from NuGet.org. The bundled runner includes the SDK updates for OCI registry token renewal and padded gzip layers. The Aspire resource APIs continue to use the prepared Redis and PostgreSQL guests.
 
 ## Local NuGet feed
 
-Pack the integration in Release mode from the alpha.3 source. The feed receives `LeanSteady.Aspire.0.1.0-alpha.3.nupkg`.
+Pack the integration in Release mode from the alpha.4 source. The feed receives `LeanSteady.Aspire.0.1.0-alpha.4.nupkg`.
 
 ```powershell
 dotnet pack src/LeanSteady.Aspire/LeanSteady.Aspire.csproj -c Release -o .artifacts/nuget
 ```
 
-Add the resulting directory as a NuGet source for your .NET 10 Aspire AppHost alongside its usual sources. For example, use `dotnet nuget add source "/path/to/local feed" --name LeanSteadyLocal`. Add `<PackageReference Include="LeanSteady.Aspire" Version="0.1.0-alpha.3" />` to the AppHost project and restore. The package places runners under `leansteady-runner/<rid>/` in both build and publish output. Both resource APIs report the detected OS and process architecture before launch if the package lacks a matching runner. [NuGet package sources](https://learn.microsoft.com/nuget/reference/nuget-config-file#package-source-sections)
+Add the resulting directory as a NuGet source for your .NET 10 Aspire AppHost alongside its usual sources. For example, use `dotnet nuget add source "/path/to/local feed" --name LeanSteadyLocal`. Add `<PackageReference Include="LeanSteady.Aspire" Version="0.1.0-alpha.4" />` to the AppHost project and restore. The package places runners under `leansteady-runner/<rid>/` in both build and publish output. Both resource APIs report the detected OS and process architecture before launch if the package lacks a matching runner. [NuGet package sources](https://learn.microsoft.com/nuget/reference/nuget-config-file#package-source-sections)
 
 ## AppHost resources and health checks
 
@@ -32,7 +36,7 @@ Aspire allocates a dynamic port for each resource. LeanSteady listens on `127.0.
 
 ## Prepared guests and offline cache recovery
 
-Alpha.3 uses three prepared ZIPs. The kernel ZIP contains portable Wasm prepared from the official single-CPU unkernel release and its initramfs. The Redis and PostgreSQL ZIPs contain separate Alpine ARM64 root filesystems. The PostgreSQL ZIP also contains a credential-free cluster template. The runner fetches the kernel and only the service ZIPs it uses. It verifies the pinned size and SHA-256 of each ZIP and each extracted file before installing them. The guest uses the default interpreter and Linux ASLR. Installing the package, starting a guest with an empty cache and recovering damaged files all work without Node.js or npm. The first launch still compiles Wasm locally with Wasmtime. [Official unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261211-8c60aa6), [Asset pins](https://github.com/rkttu/LeanSteady/blob/main/src/LeanSteady.Aspire.Runner/prepared-assets.json)
+Alpha.4 reuses the three prepared ZIPs from alpha.3. The kernel ZIP contains portable Wasm prepared from the official single-CPU unkernel release and its initramfs. The Redis and PostgreSQL ZIPs contain separate Alpine ARM64 root filesystems. The PostgreSQL ZIP also contains a credential-free cluster template. The runner fetches the kernel and only the service ZIPs it uses. It verifies the pinned size and SHA-256 of each ZIP and each extracted file before installing them. The guest uses the default interpreter and Linux ASLR. Installing the package, starting a guest with an empty cache and recovering damaged files all work without Node.js or npm. The first launch still compiles Wasm locally with Wasmtime. [Official unkernel release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261211-8c60aa6), [Asset pins](https://github.com/rkttu/LeanSteady/blob/main/src/LeanSteady.Aspire.Runner/prepared-assets.json)
 
 By default, the runner uses the dedicated GitHub prerelease for asset downloads. Set `LEANSTEADY_ASPIRE_ASSET_DIRECTORY` to a directory containing the same ZIPs to install from local files and disable the runner's online download. If the extracted files are damaged, the runner first tries the verified ZIP retained in the cache. A damaged or missing ZIP requires a fresh copy from the configured source. The AppHost resolves a relative override from its directory. For an offline AppHost build, restore NuGet dependencies into the local package cache in advance or bring an offline feed as well. [Alpha.3 asset download location](https://github.com/rkttu/LeanSteady/releases/tag/v0.1.0-alpha.3-aspire-assets)
 

@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md)
 
-This example uses Aspire 13.6.5 with .NET 10 and pins `LeanSteady.Aspire` to `0.1.0-alpha.3`. The AppHost starts authenticated Redis and PostgreSQL guests and a loopback-only ASP.NET Core application. The same local NuGet feed serves Windows x64, glibc-based Linux x64 and ARM64, and macOS Apple Silicon and Intel. NuGet restores the other dependencies from nuget.org. The runner verifies and installs the prepared kernel and each selected service's assets using .NET. [AppHost project](AppHost/AppHost.csproj)
+This example uses Aspire 13.6.5 with .NET 10 and pins `LeanSteady.Aspire` to `0.1.0-alpha.4`. The AppHost starts authenticated Redis and PostgreSQL guests and a loopback-only ASP.NET Core application. The same local NuGet feed serves Windows x64, glibc-based Linux x64 and ARM64, and macOS Apple Silicon and Intel. NuGet restores the other dependencies from nuget.org. The runner verifies and installs the prepared kernel and each selected service's assets using .NET. [AppHost project](AppHost/AppHost.csproj)
 
 ## Running the AppHost
 

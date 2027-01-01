@@ -1,4 +1,4 @@
-"""Stage or recheck the LeanSteady.Aspire alpha.3 NuGet candidate without publishing."""
+"""Stage or recheck the LeanSteady.Aspire NuGet candidate without publishing."""
 
 import argparse
 import json
@@ -31,14 +31,16 @@ APPHOST_HASHES = {
 }
 WASMTIME_HASH = "661228005770c4a0e1435e1a606a52557f3fd1fda3993927559b40a900867208"
 PACKAGE_ID = "LeanSteady.Aspire"
-VERSION = "0.1.0-alpha.3"
+VERSION = "0.1.0-alpha.4"
+PREVIOUS_VERSION = "0.1.0-alpha.3"
 NORMALIZED_NUGET_VERSION = re.compile(
     r"[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[a-z0-9-]+(?:\.[a-z0-9-]+)*)?", re.ASCII | re.IGNORECASE,
 )
 PACKAGE = f"{PACKAGE_ID}.{VERSION}.nupkg"
 PROJECT = ROOT / f"src/{PACKAGE_ID}/{PACKAGE_ID}.csproj"
 REPOSITORY = "https://github.com/rkttu/LeanSteady"
-TAG = f"v{VERSION}-aspire-assets"
+# Guest binaries and their corresponding sources have a separate release cycle.
+TAG = "v0.1.0-alpha.3-aspire-assets"
 RELEASE_API = f"https://api.github.com/repos/rkttu/LeanSteady/releases/tags/{TAG}"
 NUGET_INDEX = "https://api.nuget.org/v3/index.json"
 DEPENDENCIES = {"Aspire.Hosting": "13.6.5", "Npgsql": "10.0.3", "YamlDotNet": "18.1.2"}
@@ -110,16 +112,18 @@ def check_nuget_availability(base, *, require_available=False):
             body = ET.fromstring(error.read())
             require(body.tag == "Error" and body.findtext("Code") == "BlobNotFound",
                     "NuGet.org returned an unrecognized package lookup response")
+        require(not require_available, f"NuGet.org did not return the registered {PACKAGE_ID} package")
         return {"url": url, "httpStatus": 404, "packageIdExists": False, "versionExists": False}
 
     versions = response.get("versions") if isinstance(response, dict) else None
     require(isinstance(versions, list) and versions and all(isinstance(version, str) and
             NORMALIZED_NUGET_VERSION.fullmatch(version) for version in versions),
             "NuGet.org returned an invalid version list")
-    version_exists = VERSION.lower() in {version.lower() for version in versions}
+    published = {version.lower() for version in versions}
+    version_exists = VERSION.lower() in published
     if require_available:
         require(not version_exists, f"NuGet.org already contains {PACKAGE_ID} {VERSION}")
-        raise ValueError(f"NuGet.org already contains the {PACKAGE_ID} ID; verify ownership before first publication")
+        require(PREVIOUS_VERSION.lower() in published, f"NuGet.org is missing {PACKAGE_ID} {PREVIOUS_VERSION}")
     return {"url": url, "httpStatus": 200, "packageIdExists": True, "versionExists": version_exists}
 
 
@@ -286,14 +290,14 @@ def main():
     mode.add_argument("--output", type=Path, help="Empty output directory for the Release package and evidence")
     mode.add_argument("--check-package", type=Path, help="Previously verified candidate to recheck before publishing")
     parser.add_argument("--sha256", help="Required expected digest when rechecking an existing candidate")
-    parser.add_argument("--require-available", action="store_true", help="Fail staging if the package ID is already registered")
+    parser.add_argument("--require-available", action="store_true", help="Require the prior release and an unused candidate version")
     args = parser.parse_args()
     if args.check_package and (not args.sha256 or not re.fullmatch(r"[a-fA-F0-9]{64}", args.sha256)):
         parser.error("--check-package requires a 64-character --sha256 digest")
     if args.output and args.sha256:
         parser.error("--sha256 is only for --check-package")
     if args.check_package and args.require_available:
-        parser.error("--require-available is only for --output; --check-package always requires an available ID")
+        parser.error("--require-available is only for --output; --check-package always checks version availability")
 
     metadata_token = os.environ.pop("LEANSTEADY_RELEASE_METADATA_TOKEN", None)
     try:
@@ -310,7 +314,7 @@ def main():
                 report = inspect_package(args.check_package, commit, base, cache)
                 require(report["package"]["sha256"] == args.sha256.lower(), "Candidate changed during pre-publish verification")
                 check_nuget_availability(base, require_available=True)
-                print(f"Rechecked {PACKAGE} (SHA-256 {report['package']['sha256']}); NuGet.org ID and version are available")
+                print(f"Rechecked {PACKAGE} (SHA-256 {report['package']['sha256']}); NuGet.org candidate version is available")
     except (OSError, RuntimeError, ValueError, AttributeError, KeyError, BadZipFile, ET.ParseError, struct.error,
             subprocess.SubprocessError) as error:
         parser.exit(1, f"NuGet preflight failed: {error}\n")

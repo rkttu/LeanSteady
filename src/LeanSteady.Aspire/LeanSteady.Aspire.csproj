@@ -8,7 +8,7 @@
     <PackageId>LeanSteady.Aspire</PackageId>
     <Title>LeanSteady Aspire integration</Title>
     <Authors>LeanSteady</Authors>
-    <Version>0.1.0-alpha.3</Version>
+    <Version>0.1.0-alpha.4</Version>
     <Description>Run temporary Redis and PostgreSQL Linux guests in a .NET Aspire AppHost for local development and integration testing.</Description>
     <PackageLicenseExpression>AGPL-3.0-only AND LGPL-3.0-only AND MIT AND (Apache-2.0 WITH LLVM-exception)</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>

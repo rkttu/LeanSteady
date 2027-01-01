@@ -143,7 +143,7 @@ internal static class KernelBoot
         Func<IDisposable>? openTerminal = null, bool enableNetwork = false, RootfsImage? rootfs = null)
     {
         using var archiveBoot = rootfs?.Archive is { } archive
-            ? MountBoot.Create(bootDirectory, archive.CreateBootScript(inheritInput)) : null;
+            ? MountBoot.Create(bootDirectory, archive.CreateBootScript(inheritInput, rootfs.IsOci), rootfs.IsOci) : null;
         report("Initializing guest memory and devices.");
         var engine = kernel.Engine;
         using var linker = new Linker(engine);

@@ -1,6 +1,6 @@
 namespace LeanSteady.Sdk;
 
-internal sealed record RootfsImage(string ImagePath, RootfsArchive? Archive = null) : IDisposable
+internal sealed record RootfsImage(string ImagePath, RootfsArchive? Archive = null, bool IsOci = false) : IDisposable
 {
     public const string BootArguments = "console=hvc0 rdinit=/init";
     public const string SupportedDistributions = "Debian, Alpine, Fedora, Ubuntu, openSUSE, Azure Linux 4.0, Arch Linux ARM, Kali, Gentoo, " +
@@ -13,7 +13,7 @@ internal sealed record RootfsImage(string ImagePath, RootfsArchive? Archive = nu
     private const string DebianImageSha256 = "3287d779063081d036e1e616ef0b41c601736ad46ad778ad048644a26eaa7450";
 
     public static async Task<RootfsImage> ResolveAsync(string artifactDirectory, string? imagePath, Action<string> report,
-        CancellationToken cancellationToken, int? archiveMemoryMiB = null)
+        CancellationToken cancellationToken, int? archiveMemoryMiB = null, bool isOci = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (imagePath is not null)
@@ -32,7 +32,7 @@ internal sealed record RootfsImage(string ImagePath, RootfsArchive? Archive = nu
             var archive = await RootfsArchive.PrepareAsync(fullPath, gzip, cancellationToken, archiveMemoryMiB).ConfigureAwait(false);
             if (archiveMemoryMiB is not null)
                 report($"Rootfs archive budget: {archive.MemoryMiB} MiB RAM, {archive.FilesystemMiB} MiB archive, {archive.WritableMiB} MiB writable overlay.");
-            return new RootfsImage(fullPath, archive);
+            return new RootfsImage(fullPath, archive, isOci);
         }
 
         string directory = Path.Combine(artifactDirectory, "distros", LeanSteadyBundle.Release);

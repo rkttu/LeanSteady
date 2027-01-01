@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "images": {
+    "redis": {
+      "reference": "docker.io/library/redis:alpine",
+      "index": {
+        "digest": "sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2",
+        "size": 10213,
+        "mediaType": "application/vnd.oci.image.index.v1+json"
+      },
+      "manifest": {
+        "digest": "sha256:7477cffdefe5e4f27fc5ed5856e1a67c0e8748c31b0913c91d5012184c7acbb6",
+        "size": 2291,
+        "mediaType": "application/vnd.oci.image.manifest.v1+json"
+      }
+    },
+    "nginx": {
+      "reference": "docker.io/library/nginx:alpine",
+      "index": {
+        "digest": "sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8",
+        "size": 10349,
+        "mediaType": "application/vnd.oci.image.index.v1+json"
+      },
+      "manifest": {
+        "digest": "sha256:a8fb18930226142341addf4d27fec1a9960d21391d1240e3ece1a2b694624ec8",
+        "size": 2499,
+        "mediaType": "application/vnd.oci.image.manifest.v1+json"
+      }
+    },
+    "postgres": {
+      "reference": "docker.io/library/postgres:alpine",
+      "index": {
+        "digest": "sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8",
+        "size": 10293,
+        "mediaType": "application/vnd.oci.image.index.v1+json"
+      },
+      "manifest": {
+        "digest": "sha256:0a6a3fe9e27c605e85f49b658b856f706475584e952a82c9bed449220966b537",
+        "size": 2493,
+        "mediaType": "application/vnd.oci.image.manifest.v1+json"
+      }
+    }
+  }
+}

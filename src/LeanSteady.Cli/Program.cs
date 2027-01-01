@@ -12,6 +12,11 @@ const string Usage = """
            leansteady --ssh public-key-file [--port host-port] [--network] [--jit] [artifact-directory]
            leansteady --test [--jit] [artifact-directory]
            leansteady --verify [--skip-prepare] [--jit] [artifact-directory]
+           leansteady pull IMAGE
+           leansteady images
+           leansteady run [-p HOST:CONTAINER]... [-e KEY[=VALUE]]... IMAGE [COMMAND...]
+
+    Image commands use public Docker Hub Linux ARM64 images. Run leansteady run --help for details.
     """;
 
 try
@@ -21,6 +26,9 @@ try
         Console.WriteLine(Usage);
         return 0;
     }
+
+    if (args is ["pull" or "images" or "run", ..])
+        return await HostOci.RunAsync(args, Report);
 
     if (args is ["--prepare", ..])
     {

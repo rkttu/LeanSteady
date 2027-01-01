@@ -16,6 +16,7 @@ LeanSteady는 unkernel WebAssembly 커널과 Wasmtime을 사용해 .NET 프로�
 
 - 커널 로그를 실시간으로 표시하는 대화형 BusyBox 셸
 - Debian, Alpine, Fedora, Ubuntu 등 지원하는 ARM64 rootfs 부팅
+- Docker Hub 공개 ARM64 이미지 가져오기와 로컬 조회, 루프백 TCP 포워딩을 통한 실행
 - 호스트 디렉터리의 읽기 전용 및 쓰기 가능 마운트
 - 게스트 외부 네트워크 접속, TCP 포트 포워딩, OpenSSH 공개 키를 사용하는 SSH와 SFTP
 - .NET SDK를 통한 게스트 명령 실행, 파일 전송과 스트림 입출력
@@ -42,7 +43,9 @@ dotnet run --project src/LeanSteady.Cli -c Release -- --interactive .artifacts
 
 ## CLI 사용
 
-마지막 인수로 커널 번들을 준비한 디렉터리를 전달합니다. `--interactive` 뒤에 `--debian`을 쓰면 지정된 버전의 Debian 이미지를 내려받아 부팅합니다. `--interactive --rootfs <경로> .artifacts`로 호환되는 로컬 ARM64 아카이브나 디스크 이미지를 부팅할 수 있습니다. 옵션 목록은 `leansteady --help`에서 확인할 수 있습니다. [rootfs 형식](docs/usage.ko.md#rootfs-아카이브-부팅), [호스트 디렉터리 마운트](docs/usage.ko.md#호스트-디렉터리별-마운트-경로와-읽기-전용-설정), [게스트 네트워크](docs/usage.ko.md#busybox-셸의-외부-네트워크-접속)
+`leansteady --interactive`는 마지막 인수로 커널 번들을 준비한 디렉터리를 받습니다. `--interactive` 뒤에 `--debian`을 쓰면 지정된 버전의 Debian 이미지를 내려받아 부팅합니다. `--interactive --rootfs <경로> .artifacts`로 호환되는 로컬 ARM64 아카이브나 디스크 이미지를 부팅할 수 있습니다. 옵션 목록은 `leansteady --help`에서 확인할 수 있습니다. [rootfs 형식](docs/usage.ko.md#rootfs-아카이브-부팅), [호스트 디렉터리 마운트](docs/usage.ko.md#호스트-디렉터리별-마운트-경로와-읽기-전용-설정), [게스트 네트워크](docs/usage.ko.md#busybox-셸의-외부-네트워크-접속)
+
+`leansteady pull alpine`로 Docker Hub 이미지를 가져오고 `leansteady images`로 로컬 목록을 조회합니다. `leansteady run alpine uname -m`은 첫 실행에 사전 준비 커널을 내려받아 검증하고 kwemu 인터프리터로 게스트 명령을 실행합니다. [이미지 명령과 서비스 실행 예제](docs/usage.ko.md#docker-hub-이미지와-루프백-서비스)
 
 ## .NET 도구와 로컬 MCP 서버
 
@@ -62,6 +65,8 @@ return await linux.RunAsync("/bin/uname", ["-m"],
 ```
 
 `BootRootfsAsync`로 가져온 배포판을 부팅하거나 `LeanSteadyBundle.BuildAsync`로 .NET 애플리케이션에서 부팅 파일을 준비할 수 있습니다. [SDK 사용 가이드](docs/usage.ko.md#net-애플리케이션에서-linux-세션-사용), [실행 가능한 예제](samples/)
+
+`LeanSteady.Sdk.Oci`로 Docker Hub의 고정 Linux ARM64 이미지를 받아 게스트 루트 파일시스템 tar로 병합할 수 있습니다. 샘플은 루프백 포워딩을 통해 Redis, Nginx, PostgreSQL을 검증합니다. [OCI 이미지 샘플과 C# 예제](samples/OciImages/Runner/README.ko.md)
 
 Redis와 Aspire 예제는 Windows에서 ARM64 Linux 게스트를 부팅하고 Redis 서버의 실행과 종료를 관리합니다. [Redis와 Aspire 예제](samples/RedisAspire/)
 

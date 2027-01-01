@@ -16,7 +16,9 @@
   <ItemGroup>
     <PackageReference Include="Wasmtime" Version="50.0.1" />
     <InternalsVisibleTo Include="leansteady" />
+    <InternalsVisibleTo Include="OciImages.Tests" />
     <EmbeddedResource Include="asyncify-memory.wat" LogicalName="LeanSteady.Sdk.AsyncifyMemory.wat" />
+    <EmbeddedResource Include="OciGuest/exec.arm64" LogicalName="LeanSteady.Sdk.OciLauncher.arm64" />
     <EmbeddedResource Include="../../LICENSES/MIT.txt" LogicalName="LeanSteady.Sdk.AsyncifyMemory.MIT.txt" />
     <EmbeddedResource Include="Network/bridge.mjs;Network/package.json;Network/upstream/js/**/*.ts;Network/upstream/LICENSE-MIT" />
     <Content Include="Network/upstream/LICENSE-MIT" Pack="true" PackagePath="licenses/"

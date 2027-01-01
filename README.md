@@ -16,6 +16,7 @@ LeanSteady runs an AArch64 Linux guest in a .NET process using the unkernel WebA
 
 - Interactive BusyBox shell with live kernel output.
 - Boot from supported ARM64 root filesystems, including Debian, Alpine, Fedora, and Ubuntu.
+- Pull public Docker Hub ARM64 images, list cached images, and run image commands with loopback TCP forwarding.
 - Mount host directories with read-only or writable access.
 - Connect guests to the network, forward TCP ports, and use SSH or SFTP with an OpenSSH public key.
 - Launch guest commands from .NET and exchange files and streams through the SDK.
@@ -42,7 +43,9 @@ dotnet run --project src/LeanSteady.Cli -c Release -- --interactive .artifacts
 
 ## CLI usage
 
-The CLI accepts the prepared kernel directory as its final argument. Add `--debian` after `--interactive` to download and boot the pinned Debian image, or use `--interactive --rootfs <path> .artifacts` to boot a compatible local ARM64 archive or disk image. Run `leansteady --help` for the option syntax. The usage guide covers [root filesystem formats](docs/usage.md#booting-from-a-rootfs-archive), [directory mounts](docs/usage.md#host-directory-mounts-and-read-only-access), and [networking](docs/usage.md#guest-network-access-through-kwnet).
+Pass the prepared kernel directory as the final argument to `leansteady --interactive`. Add `--debian` after `--interactive` to download and boot the pinned Debian image, or use `--interactive --rootfs <path> .artifacts` to boot a compatible local ARM64 archive or disk image. Run `leansteady --help` for the option syntax. The usage guide covers [root filesystem formats](docs/usage.md#booting-from-a-rootfs-archive), [directory mounts](docs/usage.md#host-directory-mounts-and-read-only-access), and [networking](docs/usage.md#guest-network-access-through-kwnet).
+
+Use `leansteady pull alpine`, `leansteady images`, and `leansteady run alpine uname -m` to try the Docker Hub image commands. The first run fetches a verified prepared kernel and uses the kwemu interpreter. [Image command syntax and service examples](docs/usage.md#docker-hub-images-and-loopback-services)
 
 ## .NET tool and MCP server
 
@@ -62,6 +65,8 @@ return await linux.RunAsync("/bin/uname", ["-m"],
 ```
 
 Use `BootRootfsAsync` to boot an imported distribution and `LeanSteadyBundle.BuildAsync` to prepare boot files from .NET. [SDK usage guide](docs/usage.md#linux-sessions-from-a-net-application), [Runnable samples](samples/)
+
+Use `LeanSteady.Sdk.Oci` to pull pinned Docker Hub Linux ARM64 images and merge their layers into guest rootfs archives. The sample verifies Redis, Nginx and PostgreSQL through loopback forwards. [OCI image sample and C# example](samples/OciImages/Runner/README.md)
 
 Run an Aspire AppHost with a Redis server in an ARM64 Linux guest on Windows. [Redis and Aspire sample](samples/RedisAspire/)
 

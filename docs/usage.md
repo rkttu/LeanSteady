@@ -4,6 +4,56 @@
 
 Run the source-based examples from the repository root. The [quick start](../README.md#quick-start) covers release binaries and the first BusyBox boot.
 
+## Docker Hub images and loopback services
+
+With the CLI on PATH, pull an image and run a one-shot command. From a source checkout, substitute `dotnet run --project src/LeanSteady.Cli -c Release --` for `leansteady`.
+
+```sh
+leansteady pull alpine
+leansteady images
+leansteady run alpine uname -m
+```
+
+`alpine` resolves to `docker.io/library/alpine:latest`. The commands also accept `namespace/image:tag` and `repository@sha256:<64 hex digits>` for an image index or Linux ARM64 manifest. Use the digest in the `images` table to invoke the exact manifest. `pull` resolves the current tag and updates the reference after verifying the objects. `run` reuses verified local objects and pulls automatically when the image is missing or the cache needs repair. `images` reads the local reference list offline. It reports the tag, shortened config ID, compressed layer and config size, and the selected ARM64 manifest digest. [OCI descriptors](https://github.com/opencontainers/image-spec/blob/v1.1.1/descriptor.md)
+
+The default cache is `LeanSteady/Oci` inside the per-user .NET LocalApplicationData directory. Set `LEANSTEADY_OCI_CACHE` to an absolute directory to use an isolated cache. The first run gets the pinned official unkernel build from the prepared kernel release and verifies the archive, Wasm, and initramfs. Set `LEANSTEADY_KERNEL_ASSET_DIRECTORY` to an absolute directory containing `leansteady-aspire-alpha.3-kernel.zip` to provision the same kernel from a local file. With the verified kernel and image already cached, `run` can work offline. This path uses the kwemu interpreter and requires no host Python, Node.js, or Docker. [Prepared kernel release and source](https://github.com/rkttu/LeanSteady/releases/tag/v0.1.0-alpha.3-aspire-assets)
+
+### Foreground services on IPv4 loopback
+
+Use separate terminals to run a service and its client. Pick unused host ports. Each `-p HOST:CONTAINER` maps TCP on `127.0.0.1`. Host port `0` asks the operating system for a free port, which the CLI prints to stderr. The guest gets an ephemeral writable filesystem. Other local processes can connect to the forwarded port.
+
+```sh
+leansteady run -p 16379:6379 redis:alpine
+# In a second terminal
+redis-cli -h 127.0.0.1 -p 16379 PING
+redis-cli -h 127.0.0.1 -p 16379 SET greeting hello
+redis-cli -h 127.0.0.1 -p 16379 GET greeting
+redis-cli -h 127.0.0.1 -p 16379 SHUTDOWN NOSAVE NOW
+```
+
+Redis can delay signal-based shutdown in this guest. For a disposable Redis session, `SHUTDOWN NOSAVE NOW` asks Redis to exit directly and discards session data. Ctrl+C cancels the CLI and releases the forward. Run Nginx with `leansteady run -p 18080:80 nginx:alpine`, then request `http://127.0.0.1:18080/` in a separate terminal. [Redis SHUTDOWN](https://redis.io/docs/latest/commands/shutdown/)
+
+### PostgreSQL with SCRAM authentication
+
+The port forward connects to guest loopback. Set `POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256` explicitly so PostgreSQL requires a password on that path. In Bash, enter a temporary password without echoing it and pass only the variable name to LeanSteady.
+
+```bash
+read -rsp 'Temporary PostgreSQL password: ' POSTGRES_PASSWORD
+printf '\n'
+export POSTGRES_PASSWORD
+leansteady run -p 15432:5432 -e POSTGRES_PASSWORD \
+  -e POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 postgres:alpine
+unset POSTGRES_PASSWORD
+```
+
+In PowerShell 7, use `$env:POSTGRES_PASSWORD = Read-Host -MaskInput 'Temporary PostgreSQL password'`, then run the same command on one line and remove the variable with `Remove-Item Env:POSTGRES_PASSWORD`. From another terminal, `psql -h 127.0.0.1 -p 15432 -U postgres -W -c 'SELECT 1;'` prompts for the password. A wrong password should fail. [PostgreSQL initdb authentication](https://www.postgresql.org/docs/current/app-initdb.html) [Docker Official PostgreSQL image](https://hub.docker.com/_/postgres)
+
+### Image configuration and runtime scope
+
+Arguments after `IMAGE` replace the image Cmd and retain its Entrypoint. The CLI applies the image Env, WorkingDir, and User. Repeat `-e KEY=VALUE` to set values or use `-e KEY` to inherit the corresponding host variable. If the host variable is absent, this form removes the image's value. The CLI does not echo values from `-e`. The foreground program controls its stdout and stderr, and the CLI forwards both streams and its exit code.
+
+The CLI accepts public Docker Hub images for `linux/arm64` with supported OCI tar or gzip layers and a root filesystem that can boot in LeanSteady. Supported run options are `-p` and `-e`. The execution model provides temporary guest storage and explicit IPv4 loopback TCP forwards. It lacks Docker runtime policies, volumes, privileged mode, UDP, a tty, and a background mode. Use images from publishers you trust. [Layer formats](../samples/OciImages/Runner/README.md#layer-format-and-guest-scope)
+
 ## Linux sessions from a .NET application
 
 Prepare the boot files with `leansteady --prepare .artifacts` or `LeanSteadyBundle.BuildAsync`, then reference `src/LeanSteady.Sdk/LeanSteady.Sdk.csproj` from a .NET 10 project. To build a local NuGet package, run `dotnet pack src/LeanSteady.Sdk -c Release`. The example compiles the kernel, boots Linux, writes a guest file and pipes it through a Linux command. [unkernel program and pipe API](https://github.com/pithings/unkernel/blob/v0.3.0-261202-b033dc7/docs/1.sdk/2.programs.md)
